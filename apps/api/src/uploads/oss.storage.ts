@@ -28,6 +28,7 @@ export class OssStorage implements ObjectStorage {
       bucket: config.bucket,
       accessKeyId: config.accessKeyId,
       accessKeySecret: config.accessKeySecret,
+      secure: true,
     });
     return new OssStorage(config, client);
   }
