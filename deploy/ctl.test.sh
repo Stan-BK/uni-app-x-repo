@@ -5,6 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=ctl.sh
 source "$ROOT/deploy/ctl.sh"
+ORIGINAL_COMPOSE="$(declare -f compose)"
 
 fail() {
   echo "FAIL: $*" >&2
@@ -36,6 +37,8 @@ reset_logs() {
   unset API_IMAGE || true
   unset CADDY_DOMAIN || true
   unset PUBLIC_PROBE_BASE || true
+  unset ADMIN_DIST_DIR || true
+  unset ADMIN_DIST_PRODUCTION_DIR || true
   DEPLOY_MODE=""
   RESOLVED_API_IMAGE=""
 }
@@ -150,6 +153,21 @@ grep -q 'caddy_data:/data' "$ROOT/deploy/docker-compose.yml" || fail "caddy data
 if [[ "$(grep -c '"80:80"' "$ROOT/deploy/docker-compose.yml")" -ne 1 ]]; then
   fail "port 80 must be published only by caddy"
 fi
+grep -q '"127.0.0.1:5432:5432"' "$ROOT/deploy/docker-compose.yml" || fail "postgres must publish loopback 5432"
+if grep -q '"5432:5432"' "$ROOT/deploy/docker-compose.yml"; then
+  fail "postgres must not publish 5432 on all interfaces"
+fi
+grep -q 'ADMIN_DIST_DIR:-/opt/activity/admin-dist' "$ROOT/deploy/docker-compose.yml" || fail "admin dist default missing"
+grep -q '/usr/share/nginx/html/admin:ro' "$ROOT/deploy/docker-compose.yml" || fail "admin dist mount target missing"
+grep -q 'location = /admin {' "$ROOT/deploy/nginx/default.conf" || fail "nginx must redirect /admin"
+grep -q 'location /admin/ {' "$ROOT/deploy/nginx/default.conf" || fail "nginx must serve /admin/"
+grep -q 'alias /usr/share/nginx/html/admin/;' "$ROOT/deploy/nginx/default.conf" || fail "nginx admin alias missing"
+grep -q 'try_files $uri $uri/ @admin_spa;' "$ROOT/deploy/nginx/default.conf" || fail "nginx admin fallback missing"
+grep -q 'location @admin_spa {' "$ROOT/deploy/nginx/default.conf" || fail "nginx admin named location missing"
+grep -q 'rewrite ^ /admin/index.html last;' "$ROOT/deploy/nginx/default.conf" || fail "nginx admin spa rewrite missing"
+grep -q '^ADMIN_DIST_DIR=$' "$ROOT/deploy/.env.example" || fail ".env.example must document empty ADMIN_DIST_DIR"
+printf '%s\n' "$ORIGINAL_COMPOSE" | grep -q 'resolve_admin_dist' || fail "compose must resolve ADMIN_DIST_DIR"
+[[ -f "$ROOT/deploy/admin-dist/.gitkeep" ]] || fail "local admin dist placeholder missing"
 
 reset_logs
 write_env "CADDY_DOMAIN="
@@ -184,5 +202,48 @@ unset CADDY_DOMAIN
 if API_IMAGE= bash "$ROOT/deploy/ecs-pull-release.sh"; then
   fail "ecs-pull-release.sh should fail when API_IMAGE is empty"
 fi
+
+# --- admin dist mount selection ---
+
+reset_logs
+write_env "ADMIN_DIST_DIR="
+ADMIN_DIST_DIR="/tmp/custom-admin"
+export ADMIN_DIST_PRODUCTION_DIR="$TMP/missing-prod-admin"
+resolve_admin_dist
+assert_eq "$ADMIN_DIST_DIR" "/tmp/custom-admin" "shell ADMIN_DIST_DIR wins"
+
+reset_logs
+write_env "ADMIN_DIST_DIR=/from-file"
+ADMIN_DIST_DIR=""
+export ADMIN_DIST_PRODUCTION_DIR="$TMP/missing-prod-admin"
+resolve_admin_dist
+assert_eq "$ADMIN_DIST_DIR" "$ROOT/deploy/admin-dist" "empty shell ignores file and falls back"
+
+reset_logs
+write_env 'ADMIN_DIST_DIR=/srv/admin-dist'
+export ADMIN_DIST_PRODUCTION_DIR="$TMP/missing-prod-admin"
+resolve_admin_dist
+assert_eq "$ADMIN_DIST_DIR" "/srv/admin-dist" "env file ADMIN_DIST_DIR"
+
+reset_logs
+write_env "API_IMAGE="
+mkdir -p "$TMP/prod-admin"
+export ADMIN_DIST_PRODUCTION_DIR="$TMP/prod-admin"
+resolve_admin_dist
+assert_eq "$ADMIN_DIST_DIR" "$TMP/prod-admin" "existing production dir"
+
+reset_logs
+write_env "ADMIN_DIST_DIR=./admin-dist"
+mkdir -p "$TMP/prod-admin"
+export ADMIN_DIST_PRODUCTION_DIR="$TMP/prod-admin"
+resolve_admin_dist
+assert_eq "$ADMIN_DIST_DIR" "./admin-dist" "explicit relative path wins over production dir"
+
+reset_logs
+write_env "ADMIN_DIST_DIR="
+export ADMIN_DIST_PRODUCTION_DIR="$TMP/missing-prod-admin"
+resolve_admin_dist
+assert_eq "$ADMIN_DIST_DIR" "$ROOT/deploy/admin-dist" "missing production dir uses deploy/admin-dist"
+[[ -d "$ROOT/deploy/admin-dist" ]] || fail "fallback directory was not created"
 
 echo "ctl.test.sh ok"

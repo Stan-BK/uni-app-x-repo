@@ -73,6 +73,10 @@ web_modules/
 # Caddy 导出的证书与私钥。卷内原件也不在 git 里。
 deploy/caddy/export/
 
+# 本机可选的 admin 构建产物。生产默认用 /opt/activity/admin-dist，不进 git。
+deploy/admin-dist/*
+!deploy/admin-dist/.gitkeep
+
 # parcel-bundler cache (https://parceljs.org/)
 .cache
 .parcel-cache
