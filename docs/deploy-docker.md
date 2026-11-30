@@ -1,6 +1,6 @@
 # 空机器：Docker + Caddy + Nginx 单机
 
-对应 [ADR-0010](./adr/0010-backend-ops-stack.md)、[ADR-0018](./adr/0018-caddy-automatic-https.md) 与 [Caddy 规格](./superpowers/specs/2026-11-30-caddy-automatic-https-design.md)。未设置域名时只有 HTTP。设置 `CADDY_DOMAIN` 后由 Caddy 自动 HTTPS，证书可以导出。不含 OSS、Admin 镜像。
+对应 [ADR-0010](./adr/0010-backend-ops-stack.md)、[ADR-0018](./adr/0018-caddy-automatic-https.md) 与 [Caddy 规格](./superpowers/specs/2026-11-30-caddy-automatic-https-design.md)。未设置域名时只有 HTTP。设置 `CADDY_DOMAIN` 后由 Caddy 自动 HTTPS，证书可以导出。不含 OSS，也不构建 Admin 镜像。管理后台是宿主机上的静态文件，由 Nginx 提供 `/admin/`。
 
 **推荐入口：** `./deploy/ctl.sh`（初次部署与发版短停机统一走脚本）。底层仍是 Compose，排障时可直接用 `docker compose`。
 
@@ -26,6 +26,8 @@ cp deploy/.env.example deploy/.env
 `CADDY_DOMAIN` 留空则不申请证书。要公网 HTTPS 时再填写域名，并建议同时填写 `CADDY_ACME_EMAIL`。说明见第 11 节。
 
 `AUTH_DEV_BYPASS` 保持空。只有要跑 API 冒烟时才设为 `true`。
+
+`ADMIN_DIST_DIR` 留空即可。生产机上的 `/opt/activity/admin-dist` 会作为管理后台静态目录。本机没有这个目录时见第 12 节。Postgres 只在宿主机回环发布 `5432`，也见第 12 节。
 
 不要把 `deploy/.env` 提交进 git。不要把 `deploy/caddy/export/` 里的证书或私钥提交进 git。
 
@@ -167,6 +169,8 @@ API_BASE=http://127.0.0.1/api pnpm --filter @activity/api smoke
 
 ## 9. 等价底层命令（排障）
 
+这些命令不经过 `ctl.sh`。本机没有 `/opt/activity/admin-dist` 时，先设置 `ADMIN_DIST_DIR=./admin-dist`，否则 Compose 会按默认值去挂那个生产路径。见第 12 节。
+
 本机构建：
 
 ```bash
@@ -273,3 +277,35 @@ CDN 上的副本 **不会**跟着变。每次续期之后都要再执行 `./depl
 通配符证书和「域名只能留在 CDN 上」的场景需要 DNS-01。那要按选定的 DNS 厂商构建带插件的 Caddy 镜像，并在运行时注入 token。厂商还没定，所以 **DNS-01 没有接线**。不要为了预留插件把 token 写进仓库。
 
 `deploy/nginx/certs/` 仍是空目录，不是 Caddy 的证书位置。
+
+## 12. 回环 Postgres 与 /admin/ 静态文件
+
+Caddy 仍是唯一把 **80** 和 **443** 发布到宿主机的服务。下面两项加在同一份 Compose 上。
+
+### 12.1 Postgres 只监听回环
+
+`postgres` 服务发布 `127.0.0.1:5432:5432`。API 继续走 Docker 网络里的主机名 `postgres:5432`，`DATABASE_URL` 不用改。宿主机上的 `psql`，以及 SSH 隧道，连 `127.0.0.1:5432`。这个端口不绑到公网网卡。
+
+本机如果已经有 Postgres 占用 5432，Compose 会因端口冲突起不来。先停掉那个实例。日常 `pnpm` 开发不启动这份 Compose。
+
+### 12.2 管理后台
+
+Nginx 提供 `/admin/`。`/admin` 会 301 到 `/admin/`。找不到文件时回退到 `/admin/index.html`，与 `apps/admin` 的 Vite `base: "/admin/"` 一致。发版维护窗只挡 `/api/*`，不挡这些静态文件。不单独构建 Admin 镜像。
+
+挂载哪一个目录：
+
+| 情况 | 目录 |
+| --- | --- |
+| 未设置 `ADMIN_DIST_DIR`，且 `/opt/activity/admin-dist` 存在 | 该生产目录。`./deploy/ctl.sh` 与 Compose 的默认值一致 |
+| 未设置，且生产目录不存在 | `./deploy/ctl.sh` 改挂仓库里的 `deploy/admin-dist`（空目录），避免 Docker 在本机创建 `/opt/activity` |
+| 已设置 `ADMIN_DIST_DIR` | 使用该路径。相对路径相对于 `deploy/docker-compose.yml` |
+
+直接跑 `docker compose -f deploy/docker-compose.yml` 时没有 `ctl.sh` 的回退。本机没有生产目录时，先执行 `ADMIN_DIST_DIR=./admin-dist`（或写进 `deploy/.env`）。
+
+在构建机上生成静态文件，再拷到服务器（不进 API 镜像）：
+
+```bash
+pnpm --filter @activity/admin build
+```
+
+产物在 `apps/admin/dist`。生产环境把内容放到 `/opt/activity/admin-dist` 后启动或重载 Nginx。只更新这个目录里的文件时不必重建镜像。改了 `deploy/nginx/default.conf` 才需要让 Nginx 重新加载配置。

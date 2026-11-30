@@ -91,7 +91,7 @@
 | 平台 | 仍以微信为主；抖音/小红书接口保持预留 |
 | 观测 | 错误追踪（如 Sentry 类）+ 关键接口延迟 |
 
-**已进仓库：** `deploy/docker-compose.yml`（API + Postgres + Nginx + Caddy 单机；`API_IMAGE` 为空时在 ECS 上构建，设置后从 ACR pull）；手册 `docs/deploy-docker.md`、云效清单 `docs/yunxiao-acr.md`。配置 `CADDY_DOMAIN` 后由 Caddy 自动 HTTPS（[ADR-0018](./adr/0018-caddy-automatic-https.md)），证书可导出给尚未选定的 CDN。OSS、业务 CDN、Sentry、配置下发仍后置。
+**已进仓库：** `deploy/docker-compose.yml`（API + Postgres + Nginx + Caddy 单机；`API_IMAGE` 为空时在 ECS 上构建，设置后从 ACR pull）；手册 `docs/deploy-docker.md`、云效清单 `docs/yunxiao-acr.md`。配置 `CADDY_DOMAIN` 后由 Caddy 自动 HTTPS（[ADR-0018](./adr/0018-caddy-automatic-https.md)），证书可导出给尚未选定的 CDN。Postgres `5432` 只绑定宿主机回环；Nginx 用宿主机目录（默认 `/opt/activity/admin-dist`）提供 `/admin/`，不单独构建 Admin 镜像。OSS、业务 CDN、Sentry、配置下发仍后置。
 
 **不做：** 在线收款、主从强制、容器多副本（可预研）。
 

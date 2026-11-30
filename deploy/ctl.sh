@@ -20,6 +20,7 @@ WAIT_TIMEOUT_SEC="${WAIT_TIMEOUT_SEC:-300}"
 WAIT_INTERVAL_SEC="${WAIT_INTERVAL_SEC:-5}"
 
 compose() {
+  resolve_admin_dist
   docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"
 }
 
@@ -66,6 +67,30 @@ env_file_value() {
     fi
   done < "$ENV_FILE"
   printf '%s' "$found"
+}
+
+# 选出 Nginx 只读挂载的管理后台目录，并导出 ADMIN_DIST_DIR。
+# 优先级：当前 shell > deploy/.env > 已存在的 /opt/activity/admin-dist > 仓库内 deploy/admin-dist。
+# 最后一档只在本机没有生产目录时使用，避免 Compose 按默认值去创建 /opt/activity。
+resolve_admin_dist() {
+  local value="" prod="${ADMIN_DIST_PRODUCTION_DIR:-/opt/activity/admin-dist}"
+  if [[ -v ADMIN_DIST_DIR ]]; then
+    value="$(trim "$ADMIN_DIST_DIR")"
+  else
+    value="$(trim "$(env_file_value ADMIN_DIST_DIR)")"
+  fi
+  if [[ -n "$value" ]]; then
+    export ADMIN_DIST_DIR="$value"
+    return 0
+  fi
+  if [[ -d "$prod" ]]; then
+    export ADMIN_DIST_DIR="$prod"
+    return 0
+  fi
+  value="$DEPLOY/admin-dist"
+  mkdir -p "$value"
+  echo "ADMIN_DIST_DIR 未设置，且 ${prod} 不存在，改挂 ${value}" >&2
+  export ADMIN_DIST_DIR="$value"
 }
 
 # 设置 DEPLOY_MODE=build|pull 与 RESOLVED_API_IMAGE。
@@ -448,6 +473,7 @@ API_IMAGE 例（ECS 拉取用 VPC 域名）:
   CADDY_DOMAIN        公网域名。空则只提供 HTTP；设置后自动 HTTPS
   CADDY_ACME_EMAIL    Let's Encrypt 账户邮箱（可选）
   CADDY_ACME_CA       ACME 目录。空则 Let's Encrypt 生产环境
+  ADMIN_DIST_DIR      管理后台静态目录。空则：生产目录存在时用 /opt/activity/admin-dist，否则用 deploy/admin-dist
   PUBLIC_PROBE_BASE   探活根。未设置时：无域名用 http://127.0.0.1，有域名用 https://<域名>
   WAIT_TIMEOUT_SEC    等 api healthy / HTTPS 证书的超时秒数（默认 300）
   WAIT_INTERVAL_SEC   轮询间隔（默认 5）
