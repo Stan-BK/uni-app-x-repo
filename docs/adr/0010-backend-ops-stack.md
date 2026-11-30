@@ -47,5 +47,5 @@
 
 ## 实现备注
 
-- 涉及目录：`deploy/`（compose / Caddy / Nginx / `.env.example` / `ctl.sh`）、`apps/api/Dockerfile`、手册 `docs/deploy-docker.md`、云效清单 `docs/yunxiao-acr.md`。OSS / 业务 CDN / Sentry 仍属阶段 B 后续切片。TLS 证书可从 Caddy 数据卷导出，供尚未选定的 CDN 使用（ADR-0018）。  
+- 涉及目录：`deploy/`（compose / Caddy / Nginx / `.env.example` / `ctl.sh`）、`apps/api/Dockerfile`、手册 `docs/deploy-docker.md`、云效清单 `docs/yunxiao-acr.md`。OSS / 业务 CDN / Sentry 仍属阶段 B 后续切片。**2026-11-30：服务端直传 OSS 已开闸**（`OSS_*` 五项齐配后新上传走 OSS，缺一仍落盘 `uploads/`；见 [设计](../superpowers/specs/2026-11-30-oss-server-upload-design.md)、[计划](../superpowers/plans/2026-11-30-oss-server-upload.md)）；业务 CDN 仍后置。TLS 证书可从 Caddy 数据卷导出，供尚未选定的 CDN 使用（ADR-0018）。  
 - 验收要点：阶段切换时核对 `backend-ops-roadmap.md` §3 表格；未开放阶段不得合并可收款代码。空机器按手册 `compose up` 后 `GET /api/health` 为 200。未设置 `API_IMAGE` 时 `./deploy/ctl.sh release` 仍是 `up -d --build`；设置后为 pull，且 `up` 不带 `--build`。

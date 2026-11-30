@@ -18,9 +18,38 @@ describe("isCommunityUploadUrl", () => {
   const UUID = "123e4567-e89b-12d3-a456-426614174000";
   const originalBase = process.env.PUBLIC_API_BASE;
 
+  const originalOssBase = process.env.OSS_PUBLIC_BASE_URL;
+  const originalOssPrefix = process.env.OSS_KEY_PREFIX;
+
   afterEach(() => {
     if (originalBase === undefined) delete process.env.PUBLIC_API_BASE;
     else process.env.PUBLIC_API_BASE = originalBase;
+    if (originalOssBase === undefined) delete process.env.OSS_PUBLIC_BASE_URL;
+    else process.env.OSS_PUBLIC_BASE_URL = originalOssBase;
+    if (originalOssPrefix === undefined) delete process.env.OSS_KEY_PREFIX;
+    else process.env.OSS_KEY_PREFIX = originalOssPrefix;
+  });
+
+  it("OSS 公网 community 路径通过；错误 origin 拒绝", () => {
+    process.env.OSS_PUBLIC_BASE_URL =
+      "https://juyouu.oss-cn-shenzhen.aliyuncs.com";
+    process.env.OSS_KEY_PREFIX = "prod/";
+    const uuid = "123e4567-e89b-12d3-a456-426614174000";
+    expect(
+      isCommunityUploadUrl(
+        `https://juyouu.oss-cn-shenzhen.aliyuncs.com/prod/community/${uuid}.png`,
+      ),
+    ).toBe(true);
+    expect(
+      isCommunityUploadUrl(
+        `https://evil.oss-cn-shenzhen.aliyuncs.com/prod/community/${uuid}.png`,
+      ),
+    ).toBe(false);
+    expect(
+      isCommunityUploadUrl(
+        `https://juyouu.oss-cn-shenzhen.aliyuncs.com/prod/covers/${uuid}.png`,
+      ),
+    ).toBe(false);
   });
 
   it("合法 community URL 通过（含 /api 前缀与无前缀）", () => {

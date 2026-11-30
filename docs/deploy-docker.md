@@ -1,6 +1,6 @@
 # 空机器：Docker + Caddy + Nginx 单机
 
-对应 [ADR-0010](./adr/0010-backend-ops-stack.md)、[ADR-0018](./adr/0018-caddy-automatic-https.md) 与 [Caddy 规格](./superpowers/specs/2026-11-30-caddy-automatic-https-design.md)。未设置域名时只有 HTTP。设置 `CADDY_DOMAIN` 后由 Caddy 自动 HTTPS，证书可以导出。不含 OSS，也不构建 Admin 镜像。管理后台是宿主机上的静态文件，由 Nginx 提供 `/admin/`。
+对应 [ADR-0010](./adr/0010-backend-ops-stack.md)、[ADR-0018](./adr/0018-caddy-automatic-https.md) 与 [Caddy 规格](./superpowers/specs/2026-11-30-caddy-automatic-https-design.md)。未设置域名时只有 HTTP。设置 `CADDY_DOMAIN` 后由 Caddy 自动 HTTPS，证书可以导出。OSS 为可选配置（见第 13 节），不构建 Admin 镜像、不含业务 CDN。管理后台是宿主机上的静态文件，由 Nginx 提供 `/admin/`。
 
 **推荐入口：** `./deploy/ctl.sh`（初次部署与发版短停机统一走脚本）。底层仍是 Compose，排障时可直接用 `docker compose`。
 
@@ -309,3 +309,15 @@ pnpm --filter @activity/admin build
 ```
 
 产物在 `apps/admin/dist`。生产环境把内容放到 `/opt/activity/admin-dist` 后启动或重载 Nginx。只更新这个目录里的文件时不必重建镜像。改了 `deploy/nginx/default.conf` 才需要让 Nginx 重新加载配置。
+
+## 13. 对象存储（可选）
+
+设计与计划见 [OSS 服务端直传设计](./superpowers/specs/2026-11-30-oss-server-upload-design.md)、[实现计划](./superpowers/plans/2026-11-30-oss-server-upload.md)。
+
+- 在 `deploy/.env` 里**五项齐配**：`OSS_REGION`、`OSS_BUCKET`、`OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET`、`OSS_PUBLIC_BASE_URL`。缺任意一项，新上传仍落盘到 `uploads/`（compose 里的 `api_uploads` 卷）。`OSS_KEY_PREFIX` 可选，多环境共用一个 Bucket 时用（如 `prod/`）。
+- `OSS_PUBLIC_BASE_URL` 填控制台的「Bucket 域名」，带 `https://`、无尾斜杠。Bucket 须为**公共读**，客户端直接用该域名下的 URL 展示图片。
+- 小程序要在微信公众平台把 Bucket 域名加入 **downloadFile 合法域名**，否则真机上无法下载或预览。
+- 改完 `deploy/.env` 须**重新发版 API**（`./deploy/ctl.sh release`），环境变量才会进容器。
+- 历史上落在本地 `/api/uploads/…` 的文件**不保证**迁移到 OSS，新旧 URL 会并存。
+- 没配 OSS 时走本地模式，返回给客户端的 URL 以 `PUBLIC_API_BASE` 为前缀。**未设置 `PUBLIC_API_BASE` 会回退到 `http://127.0.0.1:3000/api`**，真机访问不到。真机预览要把 `PUBLIC_API_BASE` 设成局域网 `http://<宿主机局域网IP>/api`。
+- 业务 CDN 仍后置，当前直接用 Bucket 域名。
