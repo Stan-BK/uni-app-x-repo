@@ -34,6 +34,8 @@ reset_logs() {
   : >"$COMPOSE_LOG"
   : >"$PULL_LOG"
   unset API_IMAGE || true
+  unset CADDY_DOMAIN || true
+  unset PUBLIC_PROBE_BASE || true
   DEPLOY_MODE=""
   RESOLVED_API_IMAGE=""
 }
@@ -140,6 +142,44 @@ grep -q 'image: ${API_IMAGE:-activity-api:local}' "$ROOT/deploy/docker-compose.y
 grep -q 'pull_policy: ${API_PULL_POLICY:-never}' "$ROOT/deploy/docker-compose.yml" || fail "compose pull_policy default missing"
 grep -q 'dockerfile: apps/api/Dockerfile' "$ROOT/deploy/docker-compose.yml" || fail "dockerfile path changed"
 grep -q '^API_IMAGE=$' "$ROOT/deploy/.env.example" || fail ".env.example must document empty API_IMAGE"
+grep -q '^CADDY_DOMAIN=$' "$ROOT/deploy/.env.example" || fail ".env.example must document empty CADDY_DOMAIN"
+grep -q 'image: ${CADDY_IMAGE:-caddy:2-alpine}' "$ROOT/deploy/docker-compose.yml" || fail "caddy image default missing"
+grep -q '"80:80"' "$ROOT/deploy/docker-compose.yml" || fail "caddy must publish port 80"
+grep -q '"443:443"' "$ROOT/deploy/docker-compose.yml" || fail "caddy must publish port 443"
+grep -q 'caddy_data:/data' "$ROOT/deploy/docker-compose.yml" || fail "caddy data volume missing"
+if [[ "$(grep -c '"80:80"' "$ROOT/deploy/docker-compose.yml")" -ne 1 ]]; then
+  fail "port 80 must be published only by caddy"
+fi
+
+reset_logs
+write_env "CADDY_DOMAIN="
+unset PUBLIC_PROBE_BASE || true
+resolve_public_base
+assert_eq "$PUBLIC_BASE" "http://127.0.0.1" "no domain keeps local http probe"
+assert_eq "$PROBE_RESOLVE_HOST" "" "no domain does not pin https resolve"
+
+reset_logs
+write_env "CADDY_DOMAIN=API.Example.com"
+unset PUBLIC_PROBE_BASE || true
+resolve_public_base
+assert_eq "$PUBLIC_BASE" "https://api.example.com" "domain probes https"
+assert_eq "$PROBE_RESOLVE_HOST" "api.example.com" "https probe resolves locally"
+
+reset_logs
+write_env "CADDY_DOMAIN=api.example.com"
+PUBLIC_PROBE_BASE="http://10.0.0.8"
+resolve_public_base
+assert_eq "$PUBLIC_BASE" "http://10.0.0.8" "PUBLIC_PROBE_BASE overrides domain"
+assert_eq "$PROBE_RESOLVE_HOST" "" "explicit probe base is not rewritten"
+unset PUBLIC_PROBE_BASE
+
+reset_logs
+write_env "API_IMAGE="
+unset CADDY_DOMAIN || true
+CADDY_DOMAIN="api.example.com"
+resolve_public_base
+assert_eq "$PUBLIC_BASE" "https://api.example.com" "shell CADDY_DOMAIN overrides file"
+unset CADDY_DOMAIN
 
 if API_IMAGE= bash "$ROOT/deploy/ecs-pull-release.sh"; then
   fail "ecs-pull-release.sh should fail when API_IMAGE is empty"

@@ -43,8 +43,7 @@ services:
 
   nginx:
     image: nginx:1.27-alpine
-    ports:
-      - "80:80"
+    # 不向宿主机发布端口。80/443 在 caddy 上，由它反代到本服务的 80。
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
       # 维护开关：存在 maintenance.on 时 /api 对外 503（见 default.conf）
@@ -54,6 +53,41 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # 未设置 CADDY_DOMAIN 时只在 :80 反代 HTTP（本机 ctl.sh up 仍用 http://127.0.0.1）。
+  # 设置后由 Caddy 自动申请并续期证书。拉不动 Docker Hub 时可设 CADDY_IMAGE。
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2-alpine}
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      CADDY_DOMAIN: ${CADDY_DOMAIN:-}
+      CADDY_ACME_EMAIL: ${CADDY_ACME_EMAIL:-}
+      CADDY_ACME_CA: ${CADDY_ACME_CA:-}
+    volumes:
+      - ./caddy/entrypoint.sh:/opt/caddy-deploy/entrypoint.sh:ro
+      - ./caddy/render-caddyfile.sh:/opt/caddy-deploy/render-caddyfile.sh:ro
+      # 证书与账户数据。down 不要加 -v，否则已签发的证书会被删掉。
+      - caddy_data:/data
+      - caddy_config:/config
+    entrypoint: ["/bin/sh", "/opt/caddy-deploy/entrypoint.sh"]
+    depends_on:
+      nginx:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "if [ -n \"$$CADDY_DOMAIN\" ]; then curl -fsS --max-time 3 -o /dev/null -H \"Host: $$CADDY_DOMAIN\" http://127.0.0.1/; else curl -fsS --max-time 3 -o /dev/null http://127.0.0.1/; fi",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   api_uploads:
+  caddy_data:
+  caddy_config:

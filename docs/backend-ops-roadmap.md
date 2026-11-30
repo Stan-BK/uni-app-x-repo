@@ -1,7 +1,7 @@
 # 后端选型与阶段升级路线
 
 > **状态：** Confirmed（产品方确认 2026-10-18）  
-> **关联 ADR：** [0010](./adr/0010-backend-ops-stack.md)  
+> **关联 ADR：** [0010](./adr/0010-backend-ops-stack.md)、[0018](./adr/0018-caddy-automatic-https.md)  
 > **用途：** 按项目阶段做服务开发与基础设施升级时的唯一选型基线。变更先改本文与 ADR-0010，再改代码/云资源。
 
 **业务定位：** 活动筹建与发布（内容型）；用户报名活动后续可能涉及交易（收费报名）。
@@ -15,7 +15,7 @@
 | 1 | 起步阶段 | **MVP / 验证期**（日活 &lt;1k） | 当前 |
 | 2 | 架构演进 | **先轻量托管栈 → 再升生产级增强栈** | 见 §3 |
 | 3 | 语言 / 框架 | **Node.js + NestJS** | `apps/api`（已落地） |
-| 4 | 计算部署 | **先单机 Docker + Nginx → 稳定后升容器服务（≥2 副本）** | 阿里云 |
+| 4 | 计算部署 | **先单机 Docker + Caddy + Nginx → 稳定后升容器服务（≥2 副本）**。Caddy 在配置域名后自动 HTTPS | 阿里云 |
 | 5 | 数据库 | **PostgreSQL 单主 → 需要时再主从 + PITR** | Prisma 已接 |
 | 6 | Redis | **MVP 不上**；会话用 DB / 短 JWT | 增长期再评估 |
 | 7 | 对象存储 / CDN | **阿里云 OSS + CDN** | 业务闭环阶段接入 |
@@ -68,7 +68,7 @@
 
 | 项 | 标准 |
 | --- | --- |
-| 计算 | NestJS 单体；本地 / 单机 Docker + Nginx。镜像可在 ECS 构建，或由云效推到 ACR（cn-shenzhen）后 pull |
+| 计算 | NestJS 单体；本地 / 单机 Docker + Caddy + Nginx。未设 `CADDY_DOMAIN` 时只提供 HTTP。镜像可在 ECS 构建，或由云效推到 ACR（cn-shenzhen）后 pull |
 | 数据 | 阿里云或自建 PostgreSQL **单主**；日备开启 |
 | 会话 | JWT / DB，无 Redis |
 | 域名 | HTTPS 合法域名（微信 request / upload） |
@@ -91,7 +91,7 @@
 | 平台 | 仍以微信为主；抖音/小红书接口保持预留 |
 | 观测 | 错误追踪（如 Sentry 类）+ 关键接口延迟 |
 
-**已进仓库：** `deploy/docker-compose.yml`（API + Postgres + Nginx 单机；`API_IMAGE` 为空时在 ECS 上构建，设置后从 ACR pull）；手册 `docs/deploy-docker.md`、云效清单 `docs/yunxiao-acr.md`。HTTPS、OSS/CDN、Sentry、配置下发仍后置。
+**已进仓库：** `deploy/docker-compose.yml`（API + Postgres + Nginx + Caddy 单机；`API_IMAGE` 为空时在 ECS 上构建，设置后从 ACR pull）；手册 `docs/deploy-docker.md`、云效清单 `docs/yunxiao-acr.md`。配置 `CADDY_DOMAIN` 后由 Caddy 自动 HTTPS（[ADR-0018](./adr/0018-caddy-automatic-https.md)），证书可导出给尚未选定的 CDN。OSS、业务 CDN、Sentry、配置下发仍后置。
 
 **不做：** 在线收款、主从强制、容器多副本（可预研）。
 
@@ -145,11 +145,12 @@ P2 提现/对账深化等     → 阶段 C 延续 / D
 
 ```text
 微信小程序 (apps/mp)
-    → HTTPS → Nginx
-        → NestJS (apps/api)  ×1  Docker
-            → PostgreSQL 单主
-            → 阿里云 OSS（阶段 B）
-            → 微信开放平台（登录；支付在阶段 C）
+    → HTTPS → Caddy（80/443，ACME；未设域名时只有 HTTP）
+        → Nginx（维护窗、/api 反代）
+            → NestJS (apps/api)  ×1  Docker
+                → PostgreSQL 单主
+                → 阿里云 OSS（阶段 B）
+                → 微信开放平台（登录；支付在阶段 C）
 
 Vue Admin (apps/admin) → 同一 API
 ```

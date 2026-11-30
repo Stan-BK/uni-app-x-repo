@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 单机 Docker 栈控制：初次部署 / 发版短停机 / 维护窗 / 日志
 # 用法（仓库根或任意目录）：
-#   ./deploy/ctl.sh bootstrap|release|up|down|logs|maintenance|health|help
+#   ./deploy/ctl.sh bootstrap|release|up|down|logs|maintenance|health|certs|help
 #
 # 镜像来源（bootstrap / release / up）：
 #   未设置 API_IMAGE：在本机 build（默认，与原先 release 相同）
@@ -15,7 +15,6 @@ COMPOSE_FILE="$DEPLOY/docker-compose.yml"
 ENV_FILE="$DEPLOY/.env"
 RUNTIME_DIR="$DEPLOY/nginx/runtime"
 FLAG_FILE="$RUNTIME_DIR/maintenance.on"
-PUBLIC_BASE="${PUBLIC_PROBE_BASE:-http://127.0.0.1}"
 HEALTH_PATH="/api/health"
 WAIT_TIMEOUT_SEC="${WAIT_TIMEOUT_SEC:-300}"
 WAIT_INTERVAL_SEC="${WAIT_INTERVAL_SEC:-5}"
@@ -191,10 +190,39 @@ wait_api_healthy() {
   die "等待 api 健康超时。查看: ./deploy/ctl.sh logs api"
 }
 
-probe_public() {
-  local url="${PUBLIC_BASE}${HEALTH_PATH}"
-  local code body
-  body="$(curl -sS -w '\n%{http_code}' "$url" 2>/dev/null || true)"
+# 未设置 PUBLIC_PROBE_BASE 时：
+#   无域名 → http://127.0.0.1
+#   有 CADDY_DOMAIN → https://<域名>，并用 --resolve 打到本机 443（不依赖 NAT 回环）
+resolve_public_base() {
+  local domain=""
+  PROBE_RESOLVE_HOST=""
+  if [[ -n "${PUBLIC_PROBE_BASE:-}" ]]; then
+    PUBLIC_BASE="$PUBLIC_PROBE_BASE"
+    return
+  fi
+  if [[ -v CADDY_DOMAIN ]]; then
+    domain="$(trim "$CADDY_DOMAIN")"
+  else
+    domain="$(trim "$(env_file_value CADDY_DOMAIN)")"
+  fi
+  domain="$(printf '%s' "$domain" | tr '[:upper:]' '[:lower:]')"
+  if [[ -n "$domain" ]]; then
+    PUBLIC_BASE="https://${domain}"
+    PROBE_RESOLVE_HOST="$domain"
+  else
+    PUBLIC_BASE="http://127.0.0.1"
+  fi
+}
+
+probe_public_once() {
+  local url="$1"
+  local body code
+  local -a curl_args
+  curl_args=(-sS --max-time 10)
+  if [[ -n "${PROBE_RESOLVE_HOST:-}" ]]; then
+    curl_args+=(--resolve "${PROBE_RESOLVE_HOST}:443:127.0.0.1")
+  fi
+  body="$(curl "${curl_args[@]}" -w '\n%{http_code}' "$url" 2>/dev/null || true)"
   if [[ -z "$body" ]]; then
     echo "public $url: unreachable"
     return 1
@@ -204,6 +232,28 @@ probe_public() {
   echo "public $url → HTTP $code"
   echo "$body"
   [[ "$code" == "200" ]]
+}
+
+# 配了域名时证书可能还在签发，bootstrap / release 会重试到 WAIT_TIMEOUT_SEC。
+probe_public() {
+  resolve_public_base
+  local url="${PUBLIC_BASE}${HEALTH_PATH}"
+  local elapsed=0
+  if probe_public_once "$url"; then
+    return 0
+  fi
+  if [[ -z "${PROBE_RESOLVE_HOST:-}" ]]; then
+    return 1
+  fi
+  while (( elapsed < WAIT_TIMEOUT_SEC )); do
+    echo "  HTTPS 探活未通过（证书可能仍在签发），${WAIT_INTERVAL_SEC}s 后重试…"
+    sleep "$WAIT_INTERVAL_SEC"
+    elapsed=$((elapsed + WAIT_INTERVAL_SEC))
+    if probe_public_once "$url"; then
+      return 0
+    fi
+  done
+  return 1
 }
 
 cmd_bootstrap() {
@@ -222,7 +272,7 @@ cmd_bootstrap() {
   if probe_public; then
     echo "bootstrap 完成"
   else
-    die "公网探活失败。检查端口 80 与 ./deploy/ctl.sh logs"
+    die "公网探活失败。未设域名时检查 http://127.0.0.1 与端口 80；设置了 CADDY_DOMAIN 时检查 DNS 是否指向本机、80/443 是否放行，以及 ./deploy/ctl.sh logs caddy"
   fi
 }
 
@@ -288,15 +338,80 @@ cmd_maintenance() {
 cmd_health() {
   require_env
   maintenance_status
+  resolve_public_base
+  if [[ -n "${PUBLIC_PROBE_BASE:-}" ]]; then
+    echo "probe: ${PUBLIC_BASE}（PUBLIC_PROBE_BASE）"
+  elif [[ -n "${PROBE_RESOLVE_HOST:-}" ]]; then
+    echo "caddy: HTTPS ${PROBE_RESOLVE_HOST}（探活经 127.0.0.1:443，校验证书名）"
+  else
+    echo "caddy: HTTP only（未设置 CADDY_DOMAIN）"
+  fi
   echo "compose:"
   compose ps
   echo "api inspect: $(api_health_status)"
   echo "---"
   if [[ -f "$FLAG_FILE" ]]; then
     echo "维护中：预期公网 /api/health 为 503"
-    probe_public || true
+  fi
+  probe_public_once "${PUBLIC_BASE}${HEALTH_PATH}" || true
+}
+
+cmd_certs() {
+  require_env
+  local domain ca_value tmp dest pair cert key
+  if [[ -v CADDY_DOMAIN ]]; then
+    domain="$(trim "$CADDY_DOMAIN")"
   else
-    probe_public || true
+    domain="$(trim "$(env_file_value CADDY_DOMAIN)")"
+  fi
+  domain="$(printf '%s' "$domain" | tr '[:upper:]' '[:lower:]')"
+  [[ -n "$domain" ]] || die "未设置 CADDY_DOMAIN。留空时 Caddy 只提供 HTTP，没有可导出的证书。"
+
+  if [[ -v CADDY_ACME_EMAIL ]]; then
+    CADDY_ACME_EMAIL="$(trim "$CADDY_ACME_EMAIL")"
+  else
+    CADDY_ACME_EMAIL="$(trim "$(env_file_value CADDY_ACME_EMAIL)")"
+  fi
+  export CADDY_ACME_EMAIL
+  if [[ -v CADDY_ACME_CA ]]; then
+    ca_value="$(trim "$CADDY_ACME_CA")"
+  else
+    ca_value="$(trim "$(env_file_value CADDY_ACME_CA)")"
+  fi
+  CADDY_DOMAIN="$domain" CADDY_ACME_CA="$ca_value" \
+    "$DEPLOY/caddy/render-caddyfile.sh" >/dev/null
+
+  if ! compose ps --status running --services 2>/dev/null | grep -qx caddy; then
+    die "caddy 未运行。先 ./deploy/ctl.sh up，并确认域名已解析到本机、80/443 已放行。"
+  fi
+
+  tmp="$(mktemp -d)"
+  dest="$DEPLOY/caddy/export/$domain"
+  if ! compose exec -T caddy tar -C /data/caddy/certificates -cf - . | tar -C "$tmp" -xf -; then
+    rm -rf "$tmp"
+    die "读取 Caddy 证书目录失败。证书可能还没签发。查看: ./deploy/ctl.sh logs caddy"
+  fi
+  if ! pair="$("$DEPLOY/caddy/select-cert.sh" "$tmp" "$domain")"; then
+    rm -rf "$tmp"
+    exit 1
+  fi
+  cert="$(printf '%s\n' "$pair" | sed -n '1p')"
+  key="$(printf '%s\n' "$pair" | sed -n '2p')"
+  mkdir -p "$dest"
+  install -m 644 "$cert" "$dest/fullchain.crt"
+  install -m 600 "$key" "$dest/privkey.key"
+  rm -rf "$tmp"
+
+  echo "certificate: $dest/fullchain.crt"
+  echo "private key: $dest/privkey.key"
+  echo "容器内数据卷: /data/caddy/certificates/<issuer>/${domain}/${domain}.crt 与同名 .key（卷 caddy_data，挂载在 /data）"
+  cat <<'EOF'
+Let's Encrypt（以及 Caddy 改用的同类 ACME CA）签发的证书大约 90 天过期。
+Caddy 会在 HTTP-01 仍能到达这台机器时自动续期，并覆盖数据卷里的同一路径。
+CDN 上的副本不会跟着更新。续期后重新执行 ./deploy/ctl.sh certs，把新的 fullchain.crt 和 privkey.key 再上传到 CDN。
+EOF
+  if [[ "$ca_value" == *staging* ]]; then
+    echo "警告: 当前 CADDY_ACME_CA 含 staging，导出的证书不受浏览器信任，不要上传到生产 CDN。" >&2
   fi
 }
 
@@ -309,9 +424,10 @@ cmd_help() {
   release [--pull|--build]    发版短停机：维护开 → 构建或拉取 → 等健康 → 维护关 → 探活
   up [--pull|--build]         仅启动，不切换维护窗（本地调试）
   down                        停栈，保留 volume
-  logs [服务…]                跟踪日志（默认全部；可 api|nginx|postgres）
+  logs [服务…]                跟踪日志（默认全部；可 api|nginx|caddy|postgres）
   maintenance                 on|off|status
   health                      维护状态 + compose ps + 公网探活
+  certs                       把已签发的证书和私钥复制到 deploy/caddy/export/<域名>/
   help                        显示本说明
 
 镜像模式（bootstrap / release / up）:
@@ -329,8 +445,11 @@ API_IMAGE 例（ECS 拉取用 VPC 域名）:
 
 环境变量（可选）:
   API_IMAGE           预构建镜像引用。空则本机构建
-  PUBLIC_PROBE_BASE   公网探活根（默认 http://127.0.0.1）
-  WAIT_TIMEOUT_SEC    等 api healthy 超时秒数（默认 300）
+  CADDY_DOMAIN        公网域名。空则只提供 HTTP；设置后自动 HTTPS
+  CADDY_ACME_EMAIL    Let's Encrypt 账户邮箱（可选）
+  CADDY_ACME_CA       ACME 目录。空则 Let's Encrypt 生产环境
+  PUBLIC_PROBE_BASE   探活根。未设置时：无域名用 http://127.0.0.1，有域名用 https://<域名>
+  WAIT_TIMEOUT_SEC    等 api healthy / HTTPS 证书的超时秒数（默认 300）
   WAIT_INTERVAL_SEC   轮询间隔（默认 5）
 
 维护窗语义:
@@ -351,6 +470,7 @@ main() {
     logs) cmd_logs "$@" ;;
     maintenance) cmd_maintenance "$@" ;;
     health) cmd_health "$@" ;;
+    certs) cmd_certs "$@" ;;
     help|-h|--help) cmd_help ;;
     *) die "未知命令: $cmd（./deploy/ctl.sh help）" ;;
   esac

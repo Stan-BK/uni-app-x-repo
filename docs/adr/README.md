@@ -30,5 +30,6 @@
 | [0015](./0015-subscribe-message.md) | 报名成功与活动开始订阅消息 | Implemented |
 | [0016](./0016-community-feed.md) | 社区动态（Feed / 互动 / 站内通知） | Implemented |
 | [0017](./0017-activity-check-in.md) | 活动签到（确认到场） | Implemented |
+| [0018](./0018-caddy-automatic-https.md) | 单机 Caddy 自动 HTTPS，证书可导出 | Implemented |
 
 状态说明：`Proposed` → `Accepted` → `Implemented`；废弃用 `Superseded` / `Rejected`。
