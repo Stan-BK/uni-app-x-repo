@@ -16,6 +16,7 @@ import {
   LikeTargetType as PrismaLikeTargetType,
 } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { normalizeKeyPrefix } from "../uploads/object-storage";
 import { communityHotScore } from "./community-hot-score";
 import type { CreatePostDto } from "./dto/create-post.dto";
 import { findLikedTargetIds } from "./likes.lookup";
@@ -53,6 +54,11 @@ export function isCommunityUploadUrl(url: string): boolean {
   if (parsed.username || parsed.password || parsed.search || parsed.hash) {
     return false;
   }
+  if (isLocalCommunityUploadUrl(parsed)) return true;
+  return isOssCommunityUploadUrl(parsed);
+}
+
+function isLocalCommunityUploadUrl(parsed: URL): boolean {
   if (!COMMUNITY_UPLOAD_PATH_RE.test(parsed.pathname)) {
     return false;
   }
@@ -65,6 +71,29 @@ export function isCommunityUploadUrl(url: string): boolean {
     }
   }
   return true;
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** OSS 公网地址：`{OSS_PUBLIC_BASE_URL}/{keyPrefix}community/{uuid}.{ext}` */
+function isOssCommunityUploadUrl(parsed: URL): boolean {
+  const ossBase = process.env.OSS_PUBLIC_BASE_URL?.trim();
+  if (!ossBase) return false;
+  let ossOrigin: string;
+  try {
+    ossOrigin = new URL(ossBase).origin;
+  } catch {
+    return false;
+  }
+  if (parsed.origin !== ossOrigin) return false;
+  const keyPrefix = normalizeKeyPrefix(process.env.OSS_KEY_PREFIX ?? "");
+  const re = new RegExp(
+    `^/${escapeRegExp(keyPrefix)}community/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(?:jpe?g|png|webp|gif)$`,
+    "i",
+  );
+  return re.test(parsed.pathname);
 }
 
 export function normalizePaging(input: { page?: number; pageSize?: number }) {
