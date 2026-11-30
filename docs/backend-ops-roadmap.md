@@ -18,7 +18,7 @@
 | 4 | 计算部署 | **先单机 Docker + Caddy + Nginx → 稳定后升容器服务（≥2 副本）**。Caddy 在配置域名后自动 HTTPS | 阿里云 |
 | 5 | 数据库 | **PostgreSQL 单主 → 需要时再主从 + PITR** | Prisma 已接 |
 | 6 | Redis | **MVP 不上**；会话用 DB / 短 JWT | 增长期再评估 |
-| 7 | 对象存储 / CDN | **阿里云 OSS + CDN** | 业务闭环阶段接入 |
+| 7 | 对象存储 / CDN | **阿里云 OSS + CDN** | 业务闭环阶段接入；OSS 服务端直传已接（2026-11-30），CDN 后置 |
 | 8 | 消息队列 | **MVP 不上**；进程内异步即可 | 稳定化 / 交易阶段再评估 |
 | 9 | 云厂商 | **阿里云为主** | 全链路默认 |
 | 10 | 目标平台 | **先微信上线 → 再抖音 / 小红书** | 与现有 auth 预留一致 |
@@ -91,7 +91,7 @@
 | 平台 | 仍以微信为主；抖音/小红书接口保持预留 |
 | 观测 | 错误追踪（如 Sentry 类）+ 关键接口延迟 |
 
-**已进仓库：** `deploy/docker-compose.yml`（API + Postgres + Nginx + Caddy 单机；`API_IMAGE` 为空时在 ECS 上构建，设置后从 ACR pull）；手册 `docs/deploy-docker.md`、云效清单 `docs/yunxiao-acr.md`。配置 `CADDY_DOMAIN` 后由 Caddy 自动 HTTPS（[ADR-0018](./adr/0018-caddy-automatic-https.md)），证书可导出给尚未选定的 CDN。OSS、业务 CDN、Sentry、配置下发仍后置。
+**已进仓库：** `deploy/docker-compose.yml`（API + Postgres + Nginx + Caddy 单机；`API_IMAGE` 为空时在 ECS 上构建，设置后从 ACR pull）；手册 `docs/deploy-docker.md`、云效清单 `docs/yunxiao-acr.md`。配置 `CADDY_DOMAIN` 后由 Caddy 自动 HTTPS（[ADR-0018](./adr/0018-caddy-automatic-https.md)），证书可导出给尚未选定的 CDN。上传已接阿里云 OSS（服务端直传，`OSS_*` 五项齐配后生效，见 `docs/deploy-docker.md` 第 12 节），业务 CDN 后置；Sentry、配置下发仍后置。
 
 **不做：** 在线收款、主从强制、容器多副本（可预研）。
 

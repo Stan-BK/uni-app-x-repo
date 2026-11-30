@@ -18,7 +18,7 @@ P0～P1-4 已覆盖活动发现、报名、支付结算与订阅消息。产品�
 5. **活动关联 0～3。** 创建时活动须满足 ADR-0006 可发现条件（`published` 且未结束）；存储外键；日后活动不可见时保留链接、展示降级。
 6. **热门为时间衰减分。** 公式与常量见规格 §3.6（48h 半衰期量级 + 固定 gravity）；`sort=latest|hot`。
 7. **转发仅微信分享。** 小程序适配层分享动态详情；不建站内转发实体、不记分享次数。
-8. **媒体走本地 uploads。** `POST /me/uploads/community`，动态 ≤3 图、评论 ≤1 图；OSS/CDN 后置（ADR-0010 阶段 B 尾巴）。
+8. **媒体走本地 uploads。** `POST /me/uploads/community`，动态 ≤3 图、评论 ≤1 图；配置齐 `OSS_*` 后新图走 OSS（见 [2026-11-30 OSS 切片](../superpowers/specs/2026-11-30-oss-server-upload-design.md)），未配则仍落本地；CDN 后置（ADR-0010 阶段 B 尾巴）。
 9. **站内通知四类：** `like_post`、`like_comment`、`comment_post`、`reply_comment`。一事一行、不聚合、不给自己发；无社区类微信订阅消息。跳转：赞动态→动态；其余→评论锚点。
 10. **信息架构：** tabBar 首页 / 社区 / 我的；社区 FAB 进编辑页；「我的」增加「我的动态」入口与「我的活动」「我的信息」同级；首页铃铛进通知。
 

@@ -186,7 +186,7 @@
 - [x] 点赞（动态/评论）、两级评论（文≤100 + 图≤1）
 - [x] 「我的动态」入口
 - [x] 首页铃铛站内通知（赞/评/回复）与跳转锚点
-- [x] shared 类型 + 本地 `uploads/community`（OSS 后置）
+- [x] shared 类型 + 本地 `uploads/community`（OSS 已于 2026-11-30 切片接入，CDN 后置）
 - [x] Admin 社区最小管理页（列表关键字 + 软删 + 评论抽屉）
 
 **验收：** 见设计规格 §8（AT-COM-01～12）。实现前 ADR-0016 须 Accepted。  
@@ -228,7 +228,7 @@
 | 运维阶段 | 对应产品 | 关键升级点 |
 | --- | --- | --- |
 | A 地基 | P0-0～P0-1 | Docker+Caddy+Nginx 已进 `deploy/`（可 ECS 构建或 ACR pull；配置 `CADDY_DOMAIN` 后自动 HTTPS）；PG 单主、微信登录 |
-| B 业务闭环 | P0-2～P0-6 | OSS+CDN、配置下发、错误追踪 |
+| B 业务闭环 | P0-2～P0-6 | OSS 服务端直传已接（CDN 后置）、配置下发、错误追踪 |
 | C 有交易再上 | P1-3 收款入账；P2 提现/对账 | JSAPI/退款/结算（ADR-0014）；Redis/MQ 非 P1-3 必需 |
 | D 稳定化 | 增长后 | 容器多副本、PG 主从、限流、KMS |
 
