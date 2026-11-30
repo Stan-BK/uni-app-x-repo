@@ -1,6 +1,6 @@
-# 空机器：Docker + Nginx 单机
+# 空机器：Docker + Caddy + Nginx 单机
 
-对应 [ADR-0010](./adr/0010-backend-ops-stack.md) 与 [规格](./superpowers/specs/2026-10-21-docker-nginx-single-host-design.md)。本期清单不包含 HTTPS、OSS、Admin 镜像。
+对应 [ADR-0010](./adr/0010-backend-ops-stack.md)、[ADR-0018](./adr/0018-caddy-automatic-https.md) 与 [Caddy 规格](./superpowers/specs/2026-11-30-caddy-automatic-https-design.md)。未设置域名时只有 HTTP。设置 `CADDY_DOMAIN` 后由 Caddy 自动 HTTPS，证书可以导出。不含 OSS、Admin 镜像。
 
 **推荐入口：** `./deploy/ctl.sh`（初次部署与发版短停机统一走脚本）。底层仍是 Compose，排障时可直接用 `docker compose`。
 
@@ -21,13 +21,15 @@ cp deploy/.env.example deploy/.env
 
 至少修改 `POSTGRES_PASSWORD`、`JWT_USER_SECRET`、`JWT_ADMIN_SECRET`。`DATABASE_URL` 的用户/密码/库名必须与 `POSTGRES_*` 一致，主机名保持 `postgres`。
 
-`PUBLIC_API_BASE` 在只有本机访问时用 `http://127.0.0.1/api`；局域网真机预览改成 `http://<宿主机局域网IP>/api`（无尾斜杠）。
+`PUBLIC_API_BASE` 在只有本机访问时用 `http://127.0.0.1/api`；局域网真机预览改成 `http://<宿主机局域网IP>/api`（无尾斜杠）。域名和证书就绪后改为 `https://<CADDY_DOMAIN>/api`。
+
+`CADDY_DOMAIN` 留空则不申请证书。要公网 HTTPS 时再填写域名，并建议同时填写 `CADDY_ACME_EMAIL`。说明见第 11 节。
 
 `AUTH_DEV_BYPASS` 保持空。只有要跑 API 冒烟时才设为 `true`。
 
-不要把 `deploy/.env` 提交进 git。
+不要把 `deploy/.env` 提交进 git。不要把 `deploy/caddy/export/` 里的证书或私钥提交进 git。
 
-若宿主机 80 已被占用，先停掉占用进程，不要改 compose 端口。
+若宿主机 80 或 443 已被占用，先停掉占用进程，不要改 compose 端口。日常 `pnpm` 开发 api / admin / 小程序不启动这份 Compose。
 
 ## 3. 镜像从哪来
 
@@ -102,7 +104,9 @@ API_IMAGE=crpi-zpeirnr1a18s4043-vpc.cn-shenzhen.personal.cr.aliyuncs.com/juyouu/
   ./deploy/ctl.sh bootstrap --pull
 ```
 
-期望：脚本退出 0；`curl -sS http://127.0.0.1/` 为 `ok`；`/api/health` 含 `"status":"ok"`。
+未设置 `CADDY_DOMAIN` 时：脚本退出 0；`curl -sS http://127.0.0.1/` 为 `ok`；`/api/health` 含 `"status":"ok"`。
+
+设置了域名时，探活改为 `https://<域名>/api/health`（脚本用 `--resolve` 打到本机 443）。证书还在签发时会重试，直到 `WAIT_TIMEOUT_SEC`。
 
 ## 6. 发版（短停机 + 维护码）
 
@@ -144,9 +148,10 @@ API_IMAGE=crpi-zpeirnr1a18s4043-vpc.cn-shenzhen.personal.cr.aliyuncs.com/juyouu/
 ./deploy/ctl.sh logs api           # 跟踪日志
 ./deploy/ctl.sh maintenance on|off|status
 ./deploy/ctl.sh health             # 维护状态 + compose ps + 公网探活
+./deploy/ctl.sh certs              # 导出已签发的证书和私钥（需 CADDY_DOMAIN）
 ```
 
-可选环境变量：`PUBLIC_PROBE_BASE`（默认 `http://127.0.0.1`）、`WAIT_TIMEOUT_SEC`（默认 300）。
+可选环境变量：`PUBLIC_PROBE_BASE`（未设置时，无域名用 `http://127.0.0.1`，有域名用 `https://<CADDY_DOMAIN>`）、`WAIT_TIMEOUT_SEC`（默认 300，也用于等待证书签发）。
 
 ## 8. 可选冒烟
 
@@ -184,8 +189,87 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env logs -f api
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env down
 ```
 
-`down` 默认保留 volume。`down -v` 会删除 Postgres 数据和封面上传，确认后再用。
+`down` 默认保留 volume。`down -v` 会删除 Postgres 数据、封面上传，以及 Caddy 数据卷里的账户和证书。证书删掉后要重新向 Let's Encrypt 申请，有速率限制。确认后再用。
 
 ## 10. 云效 Flow
 
-构建在云效、ECS 只拉取的清单和主机脚本见 [yunxiao-acr.md](./yunxiao-acr.md)。运行时仍是这一份 Compose（Postgres + api + Nginx），不在服务器上 `pnpm install` / `docker build`。
+构建在云效、ECS 只拉取的清单和主机脚本见 [yunxiao-acr.md](./yunxiao-acr.md)。运行时仍是这一份 Compose（Postgres + api + Nginx + Caddy），不在服务器上 `pnpm install` / `docker build`。Caddy 用官方镜像，不进 API 镜像。
+
+## 11. HTTPS（Caddy）
+
+Caddy 挡在 Nginx 前面。Nginx 仍反代 `api:3000`，维护窗逻辑不变。只有 Caddy 把 **80** 和 **443** 发布到宿主机。证书在命名卷 `caddy_data` 里，容器路径是 `/data`，重启还在。
+
+### 11.1 还没有域名时
+
+`CADDY_DOMAIN` 留空，按第 5 节启动。入口仍是 `http://127.0.0.1`。443 端口会占用，但没有 TLS 站点，也不会去连 Let's Encrypt。
+
+### 11.2 打开自动 HTTPS
+
+1. 在 `deploy/.env` 设置 `CADDY_DOMAIN`（只要主机名，例如 `api.example.com`，不要写 `https://`）。建议同时设置 `CADDY_ACME_EMAIL`。
+2. 把该域名的 **A / AAAA 记录指到这台机器的公网 IP**。不要指到 CDN，不要开 CDN 的代理（橙云一类）。HTTP-01 的校验请求必须从公网直接打到这台机器的 80 端口。域名已经在 CDN 后面时，校验到不了源站，Caddy 会一直签不下来。
+3. 安全组 / 防火墙放行 **TCP 80 和 TCP 443**。80 用来完成校验和跳转，443 用来提供 HTTPS。
+4. 把 `PUBLIC_API_BASE` 改成 `https://<CADDY_DOMAIN>/api`（无尾斜杠）。
+5. 启动或重载栈：
+
+```bash
+./deploy/ctl.sh up
+./deploy/ctl.sh logs caddy
+```
+
+签发成功后：
+
+```bash
+curl -sS https://<CADDY_DOMAIN>/api/health
+```
+
+`./deploy/ctl.sh bootstrap` / `release` 在设置了域名后，会向 `https://<域名>/api/health` 探活，并用 `--resolve` 把这个名字指到 `127.0.0.1:443`，这样不依赖机器能否从公网地址回环访问自己。探活通过只说明本机 443 和证书名是好的。公网是否放行，要看 Caddy 日志里 ACME 是否成功，或从另一台机器访问。
+
+国内机器若拉不动 `caddy:2-alpine`，设置 `CADDY_IMAGE`（示例见 `deploy/.env.example`）后再 `up`。
+
+联调不想碰生产额度时，可把 `CADDY_ACME_CA` 设为 `https://acme-staging-v02.api.letsencrypt.org/directory`。staging 证书不受浏览器信任，不要上传到生产 CDN。
+
+### 11.3 证书在哪，怎么复制给 CDN
+
+卷内（issuer 目录名随 CA 变化；下面是 Let's Encrypt 生产目录）：
+
+```text
+/data/caddy/certificates/acme-v02.api.letsencrypt.org-directory/<域名>/<域名>.crt
+/data/caddy/certificates/acme-v02.api.letsencrypt.org-directory/<域名>/<域名>.key
+```
+
+`.crt` 是证书链（叶子证书在前，后面是中间证书），`.key` 是私钥。
+
+导出到仓库工作区（已被 gitignore，模式 600 的是私钥）：
+
+```bash
+./deploy/ctl.sh certs
+```
+
+```text
+deploy/caddy/export/<域名>/fullchain.crt
+deploy/caddy/export/<域名>/privkey.key
+```
+
+把这两个文件交给 CDN 控制台的自定义证书。本仓库不接某一家 CDN 的上传 API。CDN 还没定时，不要把 DNS 厂商的 API token 写进 `.env` 或镜像。
+
+也可以不经过脚本，直接在容器里查看：
+
+```bash
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec caddy \
+  ls /data/caddy/certificates
+```
+
+### 11.4 续期，以及 CDN 上的那一份
+
+Let's Encrypt（以及 Caddy 可能改用的同类 ACME CA）签发的证书大约 **90 天**过期。Caddy 会在到期前自动续期，前提是 **HTTP-01 仍然打得到这台机器**：域名的 A/AAAA 继续指向源站，80 端口继续开放。续期后，卷里的 `.crt` / `.key` 会被新文件盖掉，路径不变。
+
+CDN 上的副本 **不会**跟着变。每次续期之后都要再执行 `./deploy/ctl.sh certs`，把新的 `fullchain.crt` 和 `privkey.key` 重新上传到 CDN。可以在源站用 cron 定期跑导出命令，上传这一步仍是人工或你们自己的流程。
+
+如果签发完成后把**同一个主机名**改指到 CDN，下次 HTTP-01 续期会失败，源站证书到期后 HTTPS 会中断。可选做法：
+
+- 让 Caddy 使用的主机名一直指向源站（例如源站用 `origin.example.com` 签发，CDN 使用另一个对公众的名字，并上传导出的证书）；或
+- 到期前把 DNS 临时指回源站，等 Caddy 续期成功，再导出并重新上传，然后把 DNS 改回去。
+
+通配符证书和「域名只能留在 CDN 上」的场景需要 DNS-01。那要按选定的 DNS 厂商构建带插件的 Caddy 镜像，并在运行时注入 token。厂商还没定，所以 **DNS-01 没有接线**。不要为了预留插件把 token 写进仓库。
+
+`deploy/nginx/certs/` 仍是空目录，不是 Caddy 的证书位置。

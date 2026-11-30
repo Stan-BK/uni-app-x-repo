@@ -6,6 +6,8 @@
 
 **Architecture:** 三分服务。`postgres:16` 只内网；`apps/api/Dockerfile` 以**仓库根**为构建上下文（pnpm workspace + `packages/shared`）；entrypoint 先 `prisma migrate deploy` 再启 Nest；Nginx 监听宿主机 80，反代 `/api`，`GET /` 返回 `ok`。不上 443 / Admin / OSS / Sentry。
 
+> 本期计划已落地。2026-11-30 之后的 TLS 不在这份计划里，见 [Caddy 自动 HTTPS](../specs/2026-11-30-caddy-automatic-https-design.md)。
+
 **Tech Stack:** Docker Compose、Node 20 bookworm-slim、pnpm 9.15.0、NestJS、Prisma、PostgreSQL 16、官方 Nginx
 
 **前置文档：** [设计规格](../specs/2026-10-21-docker-nginx-single-host-design.md)、[ADR-0010](../../adr/0010-backend-ops-stack.md)

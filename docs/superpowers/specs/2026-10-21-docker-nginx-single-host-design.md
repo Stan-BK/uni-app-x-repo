@@ -1,5 +1,7 @@
 # Docker + Nginx 单机部署清单设计规格
 
+> 2026-11-30 起，公网 TLS 见 [Caddy 自动 HTTPS](./2026-11-30-caddy-automatic-https-design.md) 与 [ADR-0018](../../adr/0018-caddy-automatic-https.md)。下文「不上 443」描述的是当时这一期，不是当前 Compose。
+
 - **日期：** 2026-10-21  
 - **状态：** Implemented  
 - **关联 ADR：** [0010](../../adr/0010-backend-ops-stack.md)（Accepted，选型不变，不新开 ADR）  

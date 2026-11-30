@@ -82,7 +82,7 @@ cd /opt/activity/uni-app-x-repo
 
 export API_IMAGE="crpi-zpeirnr1a18s4043-vpc.cn-shenzhen.personal.cr.aliyuncs.com/juyouu/deploy-api:${DATETIME}"
 
-# 本次如果改了 deploy/ 或 nginx 配置，再打开下一行。镜像本身来自 ACR，不来自 git pull。
+# 本次如果改了 deploy/、nginx 或 caddy 配置，再打开下一行。镜像本身来自 ACR，不来自 git pull。
 # export PULL_DEPLOY_SCRIPTS=1
 
 ./deploy/ecs-pull-release.sh
