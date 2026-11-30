@@ -1,3 +1,5 @@
+export const OBJECT_STORAGE = Symbol("OBJECT_STORAGE");
+
 export type UploadKind = "covers" | "avatars" | "community";
 
 export type OssEnvConfig = {
