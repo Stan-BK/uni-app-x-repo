@@ -16,7 +16,7 @@
 ```text
 客户端 :80 / :443
     → caddy（宿主机只在这里发布 80 和 443）
-        → nginx:80（维护窗、GET / = ok、/api/ 反代）
+        → nginx:80（维护窗、GET / = ok、/admin/ 静态、/api/ 反代）
             → api:3000
 ```
 
