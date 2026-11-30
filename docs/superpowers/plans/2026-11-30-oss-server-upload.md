@@ -42,7 +42,7 @@
 - Create: `apps/api/src/uploads/object-storage.spec.ts`
 - Create: `apps/api/src/uploads/local-disk.storage.spec.ts`
 
-- [ ] **Step 1: 写失败测 — `readOssEnv`**
+- [x] **Step 1: 写失败测 — `readOssEnv`**
 
 ```ts
 // apps/api/src/uploads/object-storage.spec.ts
@@ -110,13 +110,13 @@ describe("normalizeKeyPrefix", () => {
 });
 ```
 
-- [ ] **Step 2: 跑测确认失败**
+- [x] **Step 2: 跑测确认失败**
 
 Run: `pnpm --filter @activity/api exec vitest run src/uploads/object-storage.spec.ts`
 
 Expected: FAIL（模块不存在）
 
-- [ ] **Step 3: 实现类型与 `readOssEnv`**
+- [x] **Step 3: 实现类型与 `readOssEnv`**
 
 ```ts
 // apps/api/src/uploads/object-storage.ts
@@ -180,9 +180,9 @@ export function objectKey(
 }
 ```
 
-- [ ] **Step 4: 再跑 `object-storage.spec.ts` — PASS**
+- [x] **Step 4: 再跑 `object-storage.spec.ts` — PASS**
 
-- [ ] **Step 5: 写本地存储测 + 实现**
+- [x] **Step 5: 写本地存储测 + 实现**
 
 ```ts
 // apps/api/src/uploads/local-disk.storage.spec.ts
@@ -247,11 +247,11 @@ export class LocalDiskStorage implements ObjectStorage {
 }
 ```
 
-- [ ] **Step 6: 跑本地测 PASS**
+- [x] **Step 6: 跑本地测 PASS**
 
 Run: `pnpm --filter @activity/api exec vitest run src/uploads/local-disk.storage.spec.ts src/uploads/object-storage.spec.ts`
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add apps/api/src/uploads/object-storage.ts apps/api/src/uploads/local-disk.storage.ts apps/api/src/uploads/object-storage.spec.ts apps/api/src/uploads/local-disk.storage.spec.ts
@@ -272,13 +272,13 @@ EOF
 - Create: `apps/api/src/uploads/oss.storage.spec.ts`
 - Modify: `apps/api/src/uploads/object-storage.ts`（补 `createObjectStorage`）
 
-- [ ] **Step 1: 安装依赖**
+- [x] **Step 1: 安装依赖**
 
 Run: `pnpm --filter @activity/api add ali-oss && pnpm --filter @activity/api add -D @types/ali-oss`
 
 Expected: `package.json` / lockfile 更新成功。
 
-- [ ] **Step 2: 写失败测 — mock put**
+- [x] **Step 2: 写失败测 — mock put**
 
 ```ts
 // apps/api/src/uploads/oss.storage.spec.ts
@@ -343,13 +343,13 @@ describe("OssStorage", () => {
 });
 ```
 
-- [ ] **Step 3: 跑测确认失败**
+- [x] **Step 3: 跑测确认失败**
 
 Run: `pnpm --filter @activity/api exec vitest run src/uploads/oss.storage.spec.ts`
 
 Expected: FAIL
 
-- [ ] **Step 4: 实现 `OssStorage` + factory**
+- [x] **Step 4: 实现 `OssStorage` + factory**
 
 ```ts
 // apps/api/src/uploads/oss.storage.ts
@@ -447,11 +447,11 @@ export function createObjectStorage(opts: {
 
 并在 `object-storage.spec.ts` 增加 factory 用例（有 OSS → 实例为 OssStorage；无 → LocalDiskStorage）。可用 `storage.constructor.name` 或 `instanceof`。
 
-- [ ] **Step 5: 跑测 PASS**
+- [x] **Step 5: 跑测 PASS**
 
 Run: `pnpm --filter @activity/api exec vitest run src/uploads/`
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add apps/api/package.json apps/api/src/uploads/ pnpm-lock.yaml
@@ -471,7 +471,7 @@ EOF
 - Modify: `apps/api/src/uploads/uploads.module.ts`
 - Create: `apps/api/src/uploads/uploads.controller.spec.ts`（可选但推荐）
 
-- [ ] **Step 1: 写控制器测（mock storage）**
+- [x] **Step 1: 写控制器测（mock storage）**
 
 ```ts
 // apps/api/src/uploads/uploads.controller.spec.ts
@@ -526,11 +526,11 @@ describe("UploadsController", () => {
 });
 ```
 
-- [ ] **Step 2: 跑测确认失败（构造签名不符）**
+- [x] **Step 2: 跑测确认失败（构造签名不符）**
 
 Run: `pnpm --filter @activity/api exec vitest run src/uploads/uploads.controller.spec.ts`
 
-- [ ] **Step 3: 重写 controller（memoryStorage + storage）**
+- [x] **Step 3: 重写 controller（memoryStorage + storage）**
 
 要点（完整替换现有 disk 逻辑）：
 
@@ -681,7 +681,7 @@ export class UploadsModule {}
 
 说明：本地模式仍依赖 `PUBLIC_API_BASE`；请求动态 host 回退在 factory 里用固定默认即可（与多数部署一致）。若需严格按请求 host，可把 base 解析挪回 controller，仅 LocalDisk 时覆盖——本期按 factory 固定 base（与现网优先 `PUBLIC_API_BASE` 一致）。
 
-- [ ] **Step 4: 跑 uploads 相关测 + type-check**
+- [x] **Step 4: 跑 uploads 相关测 + type-check**
 
 Run:
 
@@ -692,7 +692,7 @@ pnpm --filter @activity/api type-check
 
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api/src/uploads/
@@ -711,7 +711,7 @@ EOF
 - Modify: `apps/api/src/community/posts.service.ts`（`isCommunityUploadUrl`）
 - Modify: `apps/api/src/community/posts.service.spec.ts`
 
-- [ ] **Step 1: 追加失败测**
+- [x] **Step 1: 追加失败测**
 
 在 `describe("isCommunityUploadUrl")` 增加（注意 before/after 清理 `OSS_PUBLIC_BASE_URL` / `OSS_KEY_PREFIX`）：
 
@@ -739,11 +739,11 @@ it("OSS 公网 community 路径通过；错误 origin 拒绝", () => {
 });
 ```
 
-- [ ] **Step 2: 跑测确认新用例 FAIL**
+- [x] **Step 2: 跑测确认新用例 FAIL**
 
 Run: `pnpm --filter @activity/api exec vitest run src/community/posts.service.spec.ts -t isCommunityUploadUrl`
 
-- [ ] **Step 3: 实现 OSS 分支**
+- [x] **Step 3: 实现 OSS 分支**
 
 在 `isCommunityUploadUrl` 中：先跑现有本机 pathname 规则；若不通过且配置了 `OSS_PUBLIC_BASE_URL`，则：
 
@@ -757,9 +757,9 @@ Run: `pnpm --filter @activity/api exec vitest run src/community/posts.service.sp
 
 本机规则保持不变，使无 OSS 时行为与现网一致。
 
-- [ ] **Step 4: 跑测 PASS**
+- [x] **Step 4: 跑测 PASS**
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api/src/community/posts.service.ts apps/api/src/community/posts.service.spec.ts
@@ -778,7 +778,7 @@ EOF
 - Modify: `apps/api/src/auth/avatar-url.ts`
 - Modify: `apps/api/src/auth/avatar-url.spec.ts`
 
-- [ ] **Step 1: 追加测**
+- [x] **Step 1: 追加测**
 
 ```ts
 it("accepts OSS public avatar path when OSS_PUBLIC_BASE_URL set", () => {
@@ -801,13 +801,13 @@ it("accepts OSS public avatar path when OSS_PUBLIC_BASE_URL set", () => {
 
 （`afterEach` 恢复 env）
 
-- [ ] **Step 2: 跑测 FAIL → 实现**
+- [x] **Step 2: 跑测 FAIL → 实现**
 
 `isAllowedAvatarUrl`：保留拒绝 `wxfile`/`file`/`weixin` 与 `..`；本机仍 `pathname.includes("/uploads/avatars/")`；另增与社区同构的 OSS origin + `/{prefix}avatars/{uuid}.{ext}` 分支。
 
-- [ ] **Step 3: 跑 `avatar-url.spec.ts` + 相关 `auth.service.spec.ts` PASS**
+- [x] **Step 3: 跑 `avatar-url.spec.ts` + 相关 `auth.service.spec.ts` PASS**
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add apps/api/src/auth/avatar-url.ts apps/api/src/auth/avatar-url.spec.ts
@@ -831,7 +831,7 @@ EOF
 - Modify: `docs/adr/0012-user-profile-display.md`、`docs/adr/0016-community-feed.md` 中「OSS 后置」指向本切片
 - Modify: `docs/roadmap.md` 若有 OSS/上传相关未勾项则勾选或加注
 
-- [ ] **Step 1: `.env.example` 追加**
+- [x] **Step 1: `.env.example` 追加**
 
 ```bash
 # 阿里云 OSS（五项齐备后新上传走 OSS；缺一则仍落盘 uploads/）
@@ -848,18 +848,18 @@ OSS_KEY_PREFIX=
 
 `apps/api/.env.example` 与 `deploy/.env.example` 同步。
 
-- [ ] **Step 2: `docs/deploy-docker.md`**
+- [x] **Step 2: `docs/deploy-docker.md`**
 
 - 文首改为：可配置 OSS；CDN 仍不含。
 - 新增小节「对象存储（可选）」：齐配 `OSS_*`、Bucket 公共读、微信 downloadFile 合法域名、**须重新发版 API**；历史本地 `/api/uploads` 不保证。
 
-- [ ] **Step 3: ADR / roadmap 短注**
+- [x] **Step 3: ADR / roadmap 短注**
 
 - ADR-0010 实现备注：服务端直传 OSS 已开闸；CDN 后置。
 - backend-ops 阶段 B：`存储` 行改为 OSS 上传已接、CDN 后置。
 - ADR-0012 / 0016：媒体「OSS 后置」改为已由 2026-11-30 切片覆盖（CDN 仍后置）。
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add apps/api/.env.example deploy/.env.example docs/
@@ -874,13 +874,13 @@ EOF
 
 ### Task 7: 全量验证
 
-- [ ] **Step 1: 单测**
+- [x] **Step 1: 单测**
 
 Run: `pnpm --filter @activity/api test`
 
 Expected: PASS
 
-- [ ] **Step 2: type-check**
+- [x] **Step 2: type-check**
 
 Run: `pnpm --filter @activity/api type-check`
 
