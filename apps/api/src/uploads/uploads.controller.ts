@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Controller,
   Inject,
+  Logger,
   Post,
   Req,
   ServiceUnavailableException,
@@ -47,6 +48,8 @@ function imageInterceptor(maxBytes: number) {
 @Controller("me/uploads")
 @UseGuards(UserJwtGuard)
 export class UploadsController {
+  private readonly logger = new Logger(UploadsController.name);
+
   constructor(
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
   ) {}
@@ -71,6 +74,19 @@ export class UploadsController {
       });
     } catch (e) {
       if (e instanceof OssPutError) {
+        const cause = e.cause;
+        const detail =
+          cause instanceof Error
+            ? { name: cause.name, message: cause.message }
+            : { message: String(cause) };
+        this.logger.error(
+          JSON.stringify({
+            event: "oss_put_failed",
+            kind,
+            ...detail,
+            at: new Date().toISOString(),
+          }),
+        );
         throw new ServiceUnavailableException("上传失败，请重试");
       }
       throw e;
