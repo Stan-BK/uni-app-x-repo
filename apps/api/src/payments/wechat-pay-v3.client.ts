@@ -398,20 +398,25 @@ export class WechatPayV3Client implements WechatPayPort {
     amountCents: number | null;
   }> {
     const urlPath = `/v3/pay/transactions/out-trade-no/${encodeURIComponent(outTradeNo)}?mchid=${encodeURIComponent(this.mchId)}`;
-    const response = await this.request("GET", urlPath, "");
-    if (response.code === "ORDER_NOT_EXIST") {
+    try {
+      const response = await this.request("GET", urlPath, "");
       return {
-        tradeState: "NOTPAY",
-        transactionId: null,
-        amountCents: null,
+        tradeState: mapTradeState(response.trade_state as string | undefined),
+        transactionId: (response.transaction_id as string | undefined) ?? null,
+        amountCents:
+          (response.amount as { total?: number } | undefined)?.total ?? null,
       };
+    } catch (error) {
+      // WeChat returns HTTP 4xx with code ORDER_NOT_EXIST before any local prepay.
+      if (isWechatErrorCode(error, "ORDER_NOT_EXIST")) {
+        return {
+          tradeState: "NOTPAY",
+          transactionId: null,
+          amountCents: null,
+        };
+      }
+      throw error;
     }
-    return {
-      tradeState: mapTradeState(response.trade_state as string | undefined),
-      transactionId: (response.transaction_id as string | undefined) ?? null,
-      amountCents:
-        (response.amount as { total?: number } | undefined)?.total ?? null,
-    };
   }
 
   async close(outTradeNo: string): Promise<"closed" | "paid"> {
