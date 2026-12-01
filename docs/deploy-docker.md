@@ -1,6 +1,6 @@
 # 空机器：Docker + Caddy + Nginx 单机
 
-对应 [ADR-0010](./adr/0010-backend-ops-stack.md)、[ADR-0018](./adr/0018-caddy-automatic-https.md) 与 [Caddy 规格](./superpowers/specs/2026-11-30-caddy-automatic-https-design.md)。未设置域名时只有 HTTP。设置 `CADDY_DOMAIN` 后由 Caddy 自动 HTTPS，证书可以导出。OSS 为可选配置（见第 13 节），不构建 Admin 镜像、不含业务 CDN。管理后台是宿主机上的静态文件，由 Nginx 提供 `/admin/`。
+对应 [ADR-0010](./adr/0010-backend-ops-stack.md)、[ADR-0018](./adr/0018-caddy-automatic-https.md) 与 [Caddy 规格](./superpowers/specs/2026-11-30-caddy-automatic-https-design.md)。未设置域名时只有 HTTP。设置 `CADDY_DOMAIN` 后由 Caddy 自动 HTTPS，证书可以导出。OSS 与微信支付均为可选配置（见第 13、14 节），不构建 Admin 镜像、不含业务 CDN。管理后台是宿主机上的静态文件，由 Nginx 提供 `/admin/`。
 
 **推荐入口：** `./deploy/ctl.sh`（初次部署与发版短停机统一走脚本）。底层仍是 Compose，排障时可直接用 `docker compose`。
 
@@ -321,3 +321,23 @@ pnpm --filter @activity/admin build
 - 历史上落在本地 `/api/uploads/…` 的文件**不保证**迁移到 OSS，新旧 URL 会并存。
 - 没配 OSS 时走本地模式，返回给客户端的 URL 以 `PUBLIC_API_BASE` 为前缀。**未设置 `PUBLIC_API_BASE` 会回退到 `http://127.0.0.1:3000/api`**，真机访问不到。真机预览要把 `PUBLIC_API_BASE` 设成局域网 `http://<宿主机局域网IP>/api`。
 - 业务 CDN 仍后置，当前直接用 Bucket 域名。
+
+## 14. 微信支付公钥开闸（可选）
+
+对应 [ADR-0014](./adr/0014-paid-registration-and-settlement.md)、[微信支付公钥模式验签设计](./superpowers/specs/2026-12-01-wechat-pay-public-key-verify-design.md)、[实现计划](./superpowers/plans/2026-12-01-wechat-pay-public-key-verify.md)。
+
+| 变量 | 说明 |
+| --- | --- |
+| `WECHAT_PAY_MCH_ID` | 微信支付商户号 |
+| `WECHAT_PAY_APP_ID` | 小程序 AppID，须与 `WEIXIN_APPID` 一致 |
+| `WECHAT_PAY_MCH_SERIAL` | 商户 API 证书序列号（出站请求 `Authorization` 签名使用） |
+| `WECHAT_PAY_PRIVATE_KEY` | 商户 API 私钥 PEM（在 `.env` 中可用单行 `\n` 转义） |
+| `WECHAT_PAY_API_V3_KEY` | 32 字节 APIv3 密钥（支付回调解密使用） |
+| `WECHAT_PAY_NOTIFY_URL` | 公网 HTTPS 支付回调地址，填 `https://<CADDY_DOMAIN>/api/payments/wechat/notify` |
+| `WECHAT_PAY_PUBLIC_KEY` | 微信支付公钥 PEM（在 `.env` 中可用单行 `\n` 转义） |
+| `WECHAT_PAY_PUBLIC_KEY_ID` | 微信支付公钥 ID，形如 `PUB_KEY_ID_…` |
+
+1. 在微信支付商户平台「账户中心 → API 安全」下载微信支付公钥与公钥 ID（`PUB_KEY_ID_…`），在 `deploy/.env` 中配齐上表 8 项变量，并确保 `WECHAT_PAY_APP_ID` 与 `WEIXIN_APPID` 一致。缺任意一项时 API 仍可正常启动，免费活动不受影响，收费活动报名会返回 `PAYMENT_UNAVAILABLE` 并释放占位。
+2. 先按第 11 节完成公网域名与 HTTPS 签发，再将回调地址设为 `WECHAT_PAY_NOTIFY_URL=https://<CADDY_DOMAIN>/api/payments/wechat/notify`。切勿将真实私钥、APIv3 密钥写入仓库。
+3. 先将新版 API 代码与上述环境变量部署就绪，再前往微信支付商户平台**启用公钥模式**后测试真实支付与退款；若未在商户平台启用公钥模式，微信应答或回调签名头不会匹配配置的 `PUB_KEY_ID_…`，服务端验签会直接拒绝。
+4. 每次修改 `deploy/.env` 后，执行 `./deploy/ctl.sh release`（或 `./deploy/ctl.sh up` 等现有重启/重建方式）使 `api` 容器重新加载环境变量。

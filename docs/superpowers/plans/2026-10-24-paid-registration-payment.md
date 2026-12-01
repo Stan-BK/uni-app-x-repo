@@ -53,7 +53,9 @@ apps/mp/src/pages/activity/detail.vue
 apps/mp/src/pages/mine/registrations.vue
 ```
 
-环境变量（只在服务端）：`WECHAT_PAY_MCH_ID`、`WECHAT_PAY_APP_ID`、`WECHAT_PAY_MCH_SERIAL`、`WECHAT_PAY_PRIVATE_KEY`（PEM）、`WECHAT_PAY_API_V3_KEY`、`WECHAT_PAY_NOTIFY_URL`、`WECHAT_PAY_PLATFORM_CERT`（验签用平台证书 PEM）。缺任一则 API 仍能启动，收费报名返回 503「支付未配置」。测试注入 `FakeWechatPay`。
+环境变量（只在服务端）：`WECHAT_PAY_MCH_ID`、`WECHAT_PAY_APP_ID`、`WECHAT_PAY_MCH_SERIAL`、`WECHAT_PAY_PRIVATE_KEY`（PEM）、`WECHAT_PAY_API_V3_KEY`、`WECHAT_PAY_NOTIFY_URL`、`WECHAT_PAY_PUBLIC_KEY`（微信支付公钥 PEM）、`WECHAT_PAY_PUBLIC_KEY_ID`（微信支付公钥 ID，如 `PUB_KEY_ID_…`）。缺任一则 API 仍能启动，收费报名返回 503「支付未配置」。测试注入 `FakeWechatPay`。
+
+> **历史修订说明（2026-12-01）：** 原计划此处的 `WECHAT_PAY_PLATFORM_CERT`（平台证书验签）已被 [2026-12-01 微信支付公钥模式验签规格](../specs/2026-12-01-wechat-pay-public-key-verify-design.md) 取代，改为 `WECHAT_PAY_PUBLIC_KEY` 与 `WECHAT_PAY_PUBLIC_KEY_ID` 两项。
 
 ---
 
