@@ -666,4 +666,22 @@ describe("WechatPayV3Client.request headers and verify", () => {
       wechatCode: "OUT_TRADE_NO_USED",
     });
   });
+
+  it("maps ORDER_NOT_EXIST from query HTTP error to NOTPAY", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response('{"code":"ORDER_NOT_EXIST"}', { status: 404 }),
+      ),
+    );
+
+    await expect(
+      new WechatPayV3Client(mockConfig()).query("PO-new-order"),
+    ).resolves.toEqual({
+      tradeState: "NOTPAY",
+      transactionId: null,
+      amountCents: null,
+    });
+  });
 });
