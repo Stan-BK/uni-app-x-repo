@@ -5,7 +5,6 @@ import {
   createSign,
   createVerify,
   randomBytes,
-  X509Certificate,
   type KeyObject,
 } from "node:crypto";
 import { UnauthorizedException } from "@nestjs/common";
@@ -33,7 +32,8 @@ export type ParsedWechatNotification = {
 
 export type WechatPayV3CryptoConfig = {
   apiV3Key: string;
-  platformCertPem: string;
+  publicKeyPem: string;
+  publicKeyId: string;
   /** Test hook: reference time for Wechatpay-Timestamp freshness checks. */
   now?: Date;
 };
@@ -83,15 +83,15 @@ export function buildWechatPayNotificationVerifyMessage(input: {
   return `${input.timestamp}\n${input.nonce}\n${input.body}\n`;
 }
 
-export function verifyWechatPayNotificationSignature(input: {
+export function verifyWechatPaySignature(input: {
   timestamp: string;
   nonce: string;
   body: string;
   signature: string;
-  platformCertPem: string;
+  publicKeyPem: string;
 }): boolean {
   const message = buildWechatPayNotificationVerifyMessage(input);
-  const publicKey = createPublicKey(input.platformCertPem);
+  const publicKey = createPublicKey(input.publicKeyPem);
   return createVerify("RSA-SHA256")
     .update(message)
     .verify(publicKey, input.signature, "base64");
@@ -124,11 +124,49 @@ export function decryptWechatPayResource(input: {
   );
 }
 
-export function readPlatformCertificateSerial(
-  platformCertPem: string,
-): string {
-  const cert = new X509Certificate(platformCertPem);
-  return cert.serialNumber.toUpperCase();
+export class WechatPayResponseVerifyError extends Error {
+  readonly wechatCode = "WECHAT_RESPONSE_VERIFY_FAILED";
+  constructor() {
+    super("WECHAT_RESPONSE_VERIFY_FAILED");
+    this.name = "WechatPayResponseVerifyError";
+  }
+}
+
+export function assertWechatPayResponseSignature(input: {
+  headers: WechatPayNotificationHeaders;
+  body: string;
+  publicKeyPem: string;
+  publicKeyId: string;
+}): void {
+  const signature = headerValue(input.headers, "wechatpay-signature");
+  const timestamp = headerValue(input.headers, "wechatpay-timestamp");
+  const nonce = headerValue(input.headers, "wechatpay-nonce");
+  const serial = headerValue(input.headers, "wechatpay-serial");
+  if (!signature || !timestamp || !nonce || !serial) {
+    throw new WechatPayResponseVerifyError();
+  }
+  if (serial !== input.publicKeyId) {
+    throw new WechatPayResponseVerifyError();
+  }
+  const ok = verifyWechatPaySignature({
+    timestamp,
+    nonce,
+    body: input.body,
+    signature,
+    publicKeyPem: input.publicKeyPem,
+  });
+  if (!ok) {
+    throw new WechatPayResponseVerifyError();
+  }
+}
+
+export function assertPublicKeyIdMatches(
+  headerSerial: string | undefined,
+  publicKeyId: string,
+): void {
+  if (!headerSerial?.trim() || headerSerial.trim() !== publicKeyId) {
+    throw new UnauthorizedException("微信支付回调验签失败");
+  }
 }
 
 export function parseWechatPayNotification(
@@ -145,16 +183,16 @@ export function parseWechatPayNotification(
   }
 
   assertNotificationTimestampFresh(timestamp, config.now ?? new Date());
-  assertNotificationSerialMatches(serial, config.platformCertPem);
+  assertPublicKeyIdMatches(serial, config.publicKeyId);
 
   const body =
     typeof rawBody === "string" ? rawBody : rawBody.toString("utf8");
-  const verified = verifyWechatPayNotificationSignature({
+  const verified = verifyWechatPaySignature({
     timestamp,
     nonce,
     body,
     signature,
-    platformCertPem: config.platformCertPem,
+    publicKeyPem: config.publicKeyPem,
   });
   if (!verified) {
     throw new UnauthorizedException("微信支付回调验签失败");
@@ -205,19 +243,6 @@ function assertNotificationTimestampFresh(timestamp: string, now: Date): void {
   }
   const nowSec = Math.floor(now.getTime() / 1000);
   if (Math.abs(nowSec - ts) > NOTIFICATION_TIMESTAMP_TOLERANCE_SEC) {
-    throw new UnauthorizedException("微信支付回调验签失败");
-  }
-}
-
-function assertNotificationSerialMatches(
-  headerSerial: string | undefined,
-  platformCertPem: string,
-): void {
-  if (!headerSerial?.trim()) {
-    throw new UnauthorizedException("微信支付回调验签失败");
-  }
-  const expected = readPlatformCertificateSerial(platformCertPem);
-  if (headerSerial.trim().toUpperCase() !== expected) {
     throw new UnauthorizedException("微信支付回调验签失败");
   }
 }
@@ -280,7 +305,8 @@ export function isWechatPayV3EnvConfigured(config: ConfigService): boolean {
     "WECHAT_PAY_PRIVATE_KEY",
     "WECHAT_PAY_API_V3_KEY",
     "WECHAT_PAY_NOTIFY_URL",
-    "WECHAT_PAY_PLATFORM_CERT",
+    "WECHAT_PAY_PUBLIC_KEY",
+    "WECHAT_PAY_PUBLIC_KEY_ID",
   ] as const;
   return keys.every((key) => Boolean(config.get<string>(key)?.trim()));
 }
@@ -292,7 +318,8 @@ export class WechatPayV3Client implements WechatPayPort {
   private readonly privateKeyPem: string;
   private readonly apiV3Key: string;
   private readonly notifyUrl: string;
-  private readonly platformCertPem: string;
+  private readonly publicKeyPem: string;
+  private readonly publicKeyId: string;
   private readonly privateKey: KeyObject;
 
   constructor(private readonly config: ConfigService) {
@@ -302,7 +329,9 @@ export class WechatPayV3Client implements WechatPayPort {
     this.privateKeyPem = readPem(config, "WECHAT_PAY_PRIVATE_KEY");
     this.apiV3Key = config.get<string>("WECHAT_PAY_API_V3_KEY") ?? "";
     this.notifyUrl = config.get<string>("WECHAT_PAY_NOTIFY_URL") ?? "";
-    this.platformCertPem = readPem(config, "WECHAT_PAY_PLATFORM_CERT");
+    this.publicKeyPem = readPem(config, "WECHAT_PAY_PUBLIC_KEY");
+    this.publicKeyId =
+      config.get<string>("WECHAT_PAY_PUBLIC_KEY_ID")?.trim() ?? "";
     this.privateKey = createPrivateKey(this.privateKeyPem);
   }
 
@@ -313,7 +342,9 @@ export class WechatPayV3Client implements WechatPayPort {
   ): ParsedWechatNotification {
     return parseWechatPayNotification(headers, rawBody, {
       apiV3Key: config.get<string>("WECHAT_PAY_API_V3_KEY") ?? "",
-      platformCertPem: readPem(config, "WECHAT_PAY_PLATFORM_CERT"),
+      publicKeyPem: readPem(config, "WECHAT_PAY_PUBLIC_KEY"),
+      publicKeyId:
+        config.get<string>("WECHAT_PAY_PUBLIC_KEY_ID")?.trim() ?? "",
     });
   }
 
@@ -451,19 +482,28 @@ export class WechatPayV3Client implements WechatPayPort {
         Accept: "application/json",
         "Content-Type": "application/json",
         "User-Agent": "activity-api/wechat-pay-v3",
+        "Wechatpay-Serial": this.publicKeyId,
       },
       body: method === "GET" ? undefined : body,
     });
 
     const text = await response.text();
-    const payload = text ? (JSON.parse(text) as Record<string, unknown>) : {};
     if (!response.ok) {
+      const payload = text ? (JSON.parse(text) as Record<string, unknown>) : {};
       const code = payload.code as string | undefined;
       const err = new Error(code ?? `WECHAT_HTTP_${response.status}`);
       (err as Error & { wechatCode?: string }).wechatCode = code;
       throw err;
     }
-    return payload;
+
+    assertWechatPayResponseSignature({
+      headers: Object.fromEntries(response.headers.entries()),
+      body: text,
+      publicKeyPem: this.publicKeyPem,
+      publicKeyId: this.publicKeyId,
+    });
+
+    return text ? (JSON.parse(text) as Record<string, unknown>) : {};
   }
 }
 
