@@ -52,9 +52,21 @@
     "mp-weixin" : {
         "appid" : "",
         "setting" : {
-            "urlCheck" : false
+            "urlCheck" : false,
+            "es6" : true,
+            "minified" : true,
+            "postcss" : true,
+            "minifyWXSS" : true,
+            "minifyWXML" : true,
+            "uploadWithSourceMap" : false
         },
         "usingComponents" : true,
+        "lazyCodeLoading" : "requiredComponents",
+        "packOptions" : {
+            "ignore" : [
+                { "type" : "suffix", "value" : ".DS_Store" }
+            ]
+        },
         "requiredPrivateInfos" : [ "chooseLocation", "getLocation" ],
         "permission" : {
             "scope.userLocation" : {

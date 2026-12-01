@@ -279,6 +279,7 @@ import {
 } from "@/api/public-activities";
 import EdIcon from "@/components/ed-icon/ed-icon.vue";
 import { useUserStore } from "@/stores/user";
+import { markCommunityFeedDirty } from "@/utils/community-feed-dirty";
 import { ApiError } from "@/utils/request";
 
 const BODY_MAX = COMMUNITY_POST_BODY_MAX;
@@ -634,6 +635,7 @@ async function onSubmit() {
       imageUrls: images.value.map((i) => i.url),
       activityIds: selected.value.map((a) => a.id),
     });
+    markCommunityFeedDirty();
     uni.showToast({ title: "发布成功", icon: "success" });
     setTimeout(() => {
       uni.navigateBack({

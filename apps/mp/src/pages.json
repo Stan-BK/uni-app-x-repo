@@ -5,6 +5,7 @@
       "^uni-(.*)": "@dcloudio/uni-ui/lib/uni-$1/uni-$1.vue"
     }
   },
+  "lazyCodeLoading": "requiredComponents",
   "pages": [
     {
       "path": "pages/home/index",
@@ -158,7 +159,7 @@
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "活动",
     "navigationBarBackgroundColor": "#FFFEFB",
-    "backgroundColor": "#F6F3EC",
+    "backgroundColor": "#FCF4E9",
     "animationType": "slide-in-right",
     "animationDuration": 200
   }

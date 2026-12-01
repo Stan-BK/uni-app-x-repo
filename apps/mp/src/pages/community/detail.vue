@@ -279,6 +279,7 @@ import {
 import EdIcon from "@/components/ed-icon/ed-icon.vue";
 import { useUserStore } from "@/stores/user";
 import { formatPostTime } from "@/utils/community";
+import { markCommunityFeedDirty } from "@/utils/community-feed-dirty";
 import { ApiError } from "@/utils/request";
 
 const COMMENT_MAX = COMMUNITY_COMMENT_BODY_MAX;
@@ -514,6 +515,7 @@ async function onDelete() {
   if (!res.confirm) return;
   try {
     await deleteCommunityPost(post.value.id);
+    markCommunityFeedDirty();
     uni.showToast({ title: "已删除", icon: "none" });
     setTimeout(() => {
       uni.navigateBack({ fail: goCommunity });

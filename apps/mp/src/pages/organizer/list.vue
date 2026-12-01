@@ -106,6 +106,7 @@ import {
   effectiveLifecycle,
   type EffectiveLifecycle,
 } from "@/utils/activity-lifecycle";
+import { markHomePageDirty } from "@/utils/home-page-dirty";
 import {
   consumeOrganizerListDirty,
   markOrganizerListDirty,
@@ -232,6 +233,7 @@ async function onPublish(id: string) {
   actingId.value = id;
   try {
     await publishActivity(id);
+    markHomePageDirty();
     uni.showToast({ title: "已发布", icon: "success" });
     filter.value = "listed";
     await load();
@@ -251,6 +253,7 @@ async function onUnpublish(id: string) {
   actingId.value = id;
   try {
     await unpublishActivity(id);
+    markHomePageDirty();
     uni.showToast({ title: "已退回草稿", icon: "success" });
     filter.value = "draft";
     await load();
@@ -270,6 +273,7 @@ async function onCancel(id: string) {
   actingId.value = id;
   try {
     await cancelActivity(id);
+    markHomePageDirty();
     uni.showToast({ title: "已取消", icon: "success" });
     filter.value = "off";
     await load();

@@ -76,7 +76,8 @@ $uni-color-paragraph: #3f536e; // 文章段落颜色
 $uni-font-size-paragraph: 15px;
 
 /* Urban Editorial v1.1 */
-$ed-color-canvas: #f6f3ec;
+/* 与一级页 EdPageBg 底色对齐，避免 Tab 切换时先露出旧 canvas 再叠装饰层 */
+$ed-color-canvas: #fcf4e9;
 $ed-color-surface: #fffefb;
 $ed-color-text: #24312d;
 $ed-color-text-secondary: #77837a;

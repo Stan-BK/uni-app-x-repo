@@ -1,6 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="620" height="620" viewBox="0 0 620 620" fill="none">
-  <circle cx="310" cy="310" r="196" stroke="#E56F3E" stroke-opacity="0.13" stroke-width="1.6"/>
-  <circle cx="310" cy="310" r="248" stroke="#E56F3E" stroke-opacity="0.085" stroke-width="1.4"/>
-  <circle cx="310" cy="310" r="292" stroke="#1E9B88" stroke-opacity="0.07" stroke-width="1.2"/>
-  <path d="M114 310 A196 196 0 0 1 506 310" stroke="#E56F3E" stroke-opacity="0.13" stroke-width="10" stroke-linecap="round" stroke-dasharray="2 22"/>
+<svg width="500" height="430" viewBox="0 0 500 430" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_1_6)">
+<g opacity="0.82">
+<path d="M444 130C444 221.679 369.679 296 278 296C186.321 296 112 221.679 112 130C112 38.3207 186.321 -36 278 -36C369.679 -36 444 38.3207 444 130Z" stroke-width="2" stroke="#F4B98F"/>
+<path d="M498 130C498 251.503 399.503 350 278 350C156.497 350 58 251.503 58 130C58 8.49735 156.497 -90 278 -90C399.503 -90 498 8.49735 498 130Z" stroke-width="2" stroke="#F4B98F"/>
+<path d="M556 130C556 283.535 431.535 408 278 408C124.465 408 0 283.535 0 130C0 -23.5352 124.465 -148 278 -148C431.535 -148 556 -23.5352 556 130Z" stroke-width="2" stroke="#F4B98F"/>
+</g>
+<path d="M278 242C339.856 242 390 191.856 390 130C390 68.1441 339.856 18 278 18C216.144 18 166 68.1441 166 130C166 191.856 216.144 242 278 242Z" fill="url(#paint0_radial_1_6)"/>
+<path d="M67 116C70.866 116 74 112.866 74 109C74 105.134 70.866 102 67 102C63.134 102 60 105.134 60 109C60 112.866 63.134 116 67 116Z" fill="#F4B98F"/>
+<path d="M8 213C12.9706 213 17 208.971 17 204C17 199.029 12.9706 195 8 195C3.02944 195 -1 199.029 -1 204C-1 208.971 3.02944 213 8 213Z" fill="#F4B98F"/>
+<path d="M153 312C157.418 312 161 308.418 161 304C161 299.582 157.418 296 153 296C148.582 296 145 299.582 145 304C145 308.418 148.582 312 153 312Z" fill="#F4B98F"/>
+</g>
+<defs>
+<radialGradient id="paint0_radial_1_6" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(278 130) scale(112)">
+<stop stop-color="#F9D9BC" stop-opacity="0.9"/>
+<stop offset="1" stop-color="#F6B98E" stop-opacity="0.72"/>
+</radialGradient>
+<clipPath id="clip0_1_6">
+<rect width="500" height="430" fill="white"/>
+</clipPath>
+</defs>
 </svg>

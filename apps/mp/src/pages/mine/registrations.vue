@@ -60,7 +60,7 @@
     </view>
 
     <text class="section-title block">我的报名</text>
-    <view v-if="loading" class="state">加载中…</view>
+    <view v-if="loading && !items.length" class="state">加载中…</view>
     <view v-else-if="!user.isLoggedIn" class="state empty">
       <text class="empty-title">登录后查看报名</text>
       <text class="empty-desc">点击上方头像区域，使用微信账号登录</text>
@@ -116,7 +116,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import EdTabBar from "@/components/ed-tab-bar/ed-tab-bar.vue";
 import EdPageBg from "@/components/ed-page-bg/ed-page-bg.vue";
@@ -136,6 +136,10 @@ import {
   syncAfterPaymentSheet,
 } from "@/utils/registration-payment";
 import { formatActivityTime } from "@/utils/format-activity-time";
+import {
+  consumeMinePageDirty,
+  markMinePageDirty,
+} from "@/utils/mine-page-dirty";
 import { ApiError } from "@/utils/request";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -147,13 +151,19 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 const user = useUserStore();
-const loading = ref(true);
+const loading = ref(false);
 const pendingDisplay = ref("--");
 const availableDisplay = ref("--");
 let walletGen = 0;
+/** 首次拉完（含空列表）后，纯返回不再因 items.length===0 重拉 */
+let pageHydrated = false;
 const items = ref<Registration[]>([]);
 const busy = ref(false);
 const payingId = ref("");
+
+function walletHasValue() {
+  return availableDisplay.value !== "--" || pendingDisplay.value !== "--";
+}
 
 function coverSrc(item: Registration) {
   return item.activity?.coverUrl?.trim() ?? "";
@@ -204,18 +214,22 @@ function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : "请求失败";
 }
 
-async function loadRegistrations() {
+/** silent：已有列表时后台刷新，避免 loading 闪屏 */
+async function loadRegistrations(opts: { silent?: boolean } = {}) {
   if (!user.isLoggedIn) {
     items.value = [];
     loading.value = false;
+    pageHydrated = false;
     return;
   }
-  loading.value = true;
+  if (!opts.silent) loading.value = true;
   try {
     const res = await listMyRegistrations({ pageSize: 50 });
     items.value = res.items ?? [];
+    pageHydrated = true;
   } catch (e) {
-    items.value = [];
+    markMinePageDirty();
+    if (!opts.silent) items.value = [];
     uni.showToast({ title: errMessage(e), icon: "none" });
   } finally {
     loading.value = false;
@@ -238,23 +252,23 @@ async function onPay(item: Registration) {
       })
     ) {
       uni.showToast({ title: "支付成功", icon: "success" });
-      await loadRegistrations();
+      await loadRegistrations({ silent: true });
       return;
     }
     if (!result.pay) {
       uni.showToast({ title: "暂无法拉起支付", icon: "none" });
-      await loadRegistrations();
+      await loadRegistrations({ silent: true });
       return;
     }
     const payResult = await launchWechatRegistrationPay(result.pay);
     if (payResult === "cancel") {
       uni.showToast({ title: "待支付", icon: "none" });
-      await loadRegistrations();
+      await loadRegistrations({ silent: true });
       return;
     }
     if (payResult === "fail") {
       uni.showToast({ title: "支付未完成", icon: "none" });
-      await loadRegistrations();
+      await loadRegistrations({ silent: true });
       return;
     }
     try {
@@ -266,7 +280,7 @@ async function onPay(item: Registration) {
         })
       ) {
         uni.showToast({ title: "支付成功", icon: "success" });
-        await loadRegistrations();
+        await loadRegistrations({ silent: true });
         return;
       }
     } catch {
@@ -276,7 +290,7 @@ async function onPay(item: Registration) {
       title: REGISTRATION_PAYMENT_PENDING_CONFIRM_TOAST,
       icon: "none",
     });
-    await loadRegistrations();
+    await loadRegistrations({ silent: true });
   } catch (e) {
     uni.showToast({ title: errMessage(e), icon: "none" });
   } finally {
@@ -293,7 +307,7 @@ async function onCancel(item: Registration) {
   try {
     await cancelRegistration(item.id);
     uni.showToast({ title: "已取消", icon: "none" });
-    await loadRegistrations();
+    await loadRegistrations({ silent: true });
   } catch (e) {
     uni.showToast({ title: errMessage(e), icon: "none" });
   }
@@ -308,10 +322,11 @@ function clearWalletDisplay() {
   availableDisplay.value = "--";
 }
 
-async function loadWallet() {
+/** silent：已有金额时不先清空成 --，避免返回闪屏 */
+async function loadWallet(opts: { silent?: boolean } = {}) {
   walletGen += 1;
   const gen = walletGen;
-  clearWalletDisplay();
+  if (!opts.silent) clearWalletDisplay();
   try {
     const wallet = await getWallet();
     if (gen !== walletGen || !user.isLoggedIn) return;
@@ -319,7 +334,8 @@ async function loadWallet() {
     availableDisplay.value = formatYuan(wallet.availableCents);
   } catch {
     if (gen !== walletGen) return;
-    clearWalletDisplay();
+    if (!opts.silent) clearWalletDisplay();
+    markMinePageDirty();
   }
 }
 
@@ -331,7 +347,10 @@ async function onLogin() {
     if (!user.guideProfileIfNeeded("login")) {
       uni.showToast({ title: "登录成功", icon: "none" });
     }
-    await Promise.all([loadRegistrations(), loadWallet()]);
+    await Promise.all([
+      loadRegistrations({ silent: items.value.length > 0 }),
+      loadWallet({ silent: walletHasValue() }),
+    ]);
   } catch (e) {
     uni.showToast({
       title: e instanceof Error ? e.message : "登录失败",
@@ -379,21 +398,23 @@ function goDetail(item: Registration) {
   });
 }
 
-onMounted(() => {
-  void loadRegistrations();
-});
-
 onShow(() => {
-  void loadRegistrations();
   if (!user.isLoggedIn) {
     walletGen += 1;
     clearWalletDisplay();
+    items.value = [];
+    loading.value = false;
+    pageHydrated = false;
     return;
   }
-  void loadWallet();
   void user.refreshIdentity().catch(() => {
     /* 网络失败时保留本地态 */
   });
+  // 仅首次 / 报名成功等改过数据时重拉；纯浏览二级页返回不刷新
+  const shouldLoad = consumeMinePageDirty() || !pageHydrated;
+  if (!shouldLoad) return;
+  void loadRegistrations({ silent: items.value.length > 0 });
+  void loadWallet({ silent: walletHasValue() });
 });
 </script>
 

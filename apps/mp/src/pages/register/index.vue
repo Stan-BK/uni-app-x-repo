@@ -88,6 +88,7 @@ import {
   REGISTRATION_PAYMENT_PENDING_CONFIRM_TOAST,
   syncAfterPaymentSheet,
 } from "@/utils/registration-payment";
+import { markMinePageDirty } from "@/utils/mine-page-dirty";
 import { ApiError } from "@/utils/request";
 
 const user = useUserStore();
@@ -226,6 +227,7 @@ async function afterRegistrationSuccess(
     uni.showToast({ title: "报名已提交", icon: "success" });
     await new Promise((resolve) => setTimeout(resolve, 600));
   }
+  markMinePageDirty();
   uni.switchTab({ url: "/pages/mine/registrations" });
 }
 

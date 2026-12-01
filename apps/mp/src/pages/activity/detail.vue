@@ -492,7 +492,7 @@ async function onCta() {
 </script>
 
 <style scoped lang="scss">
-$ed-color-canvas: #f6f3ec !default;
+$ed-color-canvas: #fcf4e9 !default;
 $ed-color-surface: #fffefb !default;
 $ed-color-text: #24312d !default;
 $ed-color-text-secondary: #77837a !default;

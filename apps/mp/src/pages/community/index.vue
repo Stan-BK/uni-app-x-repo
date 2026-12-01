@@ -70,6 +70,10 @@ import {
   type CommunityPostSortKey,
 } from "@/api/community";
 import { useUserStore } from "@/stores/user";
+import {
+  consumeCommunityFeedDirty,
+  markCommunityFeedDirty,
+} from "@/utils/community-feed-dirty";
 import { ApiError } from "@/utils/request";
 
 const PAGE_SIZE = 20;
@@ -83,6 +87,8 @@ const loading = ref(false);
 const errorText = ref("");
 let loadGen = 0;
 let loggingIn = false;
+/** 首次拉完后，纯 Tab 切换不再误重拉 */
+let pageHydrated = false;
 
 const hasMore = computed(() => items.value.length < total.value);
 
@@ -91,14 +97,14 @@ function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : "请求失败";
 }
 
-async function load(opts: { reset?: boolean } = {}) {
+async function load(opts: { reset?: boolean; silent?: boolean } = {}) {
   if (!user.isLoggedIn) return;
   const reset = opts.reset ?? false;
   if (!reset && (loading.value || !hasMore.value)) return;
   loadGen += 1;
   const gen = loadGen;
   const nextPage = reset ? 1 : page.value + 1;
-  loading.value = true;
+  if (!opts.silent) loading.value = true;
   errorText.value = "";
   try {
     const res = await listCommunityPosts({
@@ -110,14 +116,17 @@ async function load(opts: { reset?: boolean } = {}) {
     items.value = reset ? res.items : [...items.value, ...res.items];
     total.value = res.total;
     page.value = nextPage;
+    pageHydrated = true;
   } catch (e) {
     if (gen !== loadGen) return;
+    markCommunityFeedDirty();
     if (e instanceof ApiError && e.status === 401) {
       user.logout();
       items.value = [];
+      pageHydrated = false;
       return;
     }
-    if (reset) {
+    if (reset && !opts.silent) {
       items.value = [];
       total.value = 0;
       errorText.value = errMessage(e);
@@ -170,9 +179,17 @@ async function goCompose() {
   uni.navigateTo({ url: "/pages/community/compose" });
 }
 
-onShow(async () => {
+onShow(() => {
   // 游客只展示页内登录引导，不弹「需要登录」
-  if (user.isLoggedIn) await load({ reset: true });
+  if (!user.isLoggedIn) {
+    items.value = [];
+    pageHydrated = false;
+    return;
+  }
+  // 仅首次 / 发帖等改过数据时重拉；纯 Tab 切换不刷新
+  const shouldLoad = consumeCommunityFeedDirty() || !pageHydrated;
+  if (!shouldLoad) return;
+  void load({ reset: true, silent: items.value.length > 0 });
 });
 
 onPullDownRefresh(async () => {

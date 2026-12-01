@@ -256,6 +256,7 @@ import {
   type UpsertBody,
 } from "@/api/activities";
 import { effectiveLifecycle } from "@/utils/activity-lifecycle";
+import { markHomePageDirty } from "@/utils/home-page-dirty";
 import { markOrganizerListDirty } from "@/utils/organizer-list-dirty";
 import { ApiError } from "@/utils/request";
 import { useUserStore } from "@/stores/user";
@@ -751,6 +752,7 @@ async function publish() {
     const id = await saveOrCreate();
     await publishActivity(id);
     markOrganizerListDirty();
+    markHomePageDirty();
     lifecycle.value = "published";
     msg.value = "已发布";
     uni.showToast({ title: "已发布", icon: "success" });

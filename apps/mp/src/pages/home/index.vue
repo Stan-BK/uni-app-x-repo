@@ -179,6 +179,10 @@ import {
 } from "@/api/public-activities";
 import { useUserStore } from "@/stores/user";
 import { formatActivityTime } from "@/utils/format-activity-time";
+import {
+  consumeHomePageDirty,
+  markHomePageDirty,
+} from "@/utils/home-page-dirty";
 import { ApiError } from "@/utils/request";
 
 const DISPLAY_LABEL: Record<string, string> = {
@@ -202,6 +206,8 @@ const order = ref<"asc" | "desc">("asc");
 const page = ref(1);
 const total = ref(0);
 const pageSize = 20;
+/** 首次拉完后，纯 Tab 切换不再因空列表误重拉 */
+let pageHydrated = false;
 
 const hasMore = computed(() => items.value.length < total.value);
 const showEntryFab = ref(false);
@@ -312,7 +318,7 @@ function setSort(next: "startAt" | "publishedAt") {
 /** Bumped on reset so in-flight responses are ignored. */
 let loadGen = 0;
 
-async function load(opts: { reset?: boolean } = {}) {
+async function load(opts: { reset?: boolean; silent?: boolean } = {}) {
   if (opts.reset) {
     page.value = 1;
     loadGen += 1;
@@ -323,7 +329,7 @@ async function load(opts: { reset?: boolean } = {}) {
 
   const gen = loadGen;
   const requestPage = page.value;
-  loading.value = true;
+  if (!opts.silent) loading.value = true;
   try {
     const res = await listPublicActivities({
       q: q.value.trim() || undefined,
@@ -337,8 +343,10 @@ async function load(opts: { reset?: boolean } = {}) {
     items.value =
       opts.reset || requestPage === 1 ? next : items.value.concat(next);
     total.value = res.total ?? 0;
+    pageHydrated = true;
   } catch (e) {
     if (gen !== loadGen) return;
+    markHomePageDirty();
     if (!opts.reset && page.value > 1) {
       page.value -= 1;
     }
@@ -394,24 +402,23 @@ async function loadHot() {
 }
 
 onMounted(() => {
-  void loadHot();
-  void load({ reset: true });
   bindH5EntryFab();
 });
 onShow(() => {
-  // H5 first paint sometimes misses onShow; mount covers that path.
-  // Refresh list when returning to tab.
   if (user.isLoggedIn) {
     void user.refreshIdentity().catch(() => {
       /* 网络失败时保留本地态 */
     });
   }
-  void loadHot();
-  void load({ reset: true });
   void refreshUnread();
   syncEntryFab();
   setTimeout(syncEntryFab, 50);
   setTimeout(syncEntryFab, 240);
+  // 仅首次 / 发布上下架等改过数据时重拉；纯 Tab 切换不刷新
+  const shouldLoad = consumeHomePageDirty() || !pageHydrated;
+  if (!shouldLoad) return;
+  void loadHot();
+  void load({ reset: true, silent: items.value.length > 0 });
 });
 onPageScroll(() => {
   syncEntryFab();

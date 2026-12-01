@@ -4,20 +4,20 @@
     <view class="ed-page-bg__grain" />
     <view class="ed-page-bg__hill-left" />
     <view class="ed-page-bg__hill-right" />
-    <!-- 微信端本地 PNG 不走 CSS background-image，改用 image -->
+    <!-- 微信端本地图不走 CSS background-image，改用 <image>；用 SVG 控制主包体积 -->
     <image
       class="ed-page-bg__sun"
-      src="/static/deco/bg-sun-rings.png"
+      src="/static/deco/sun-rings.svg"
       mode="aspectFit"
     />
     <image
       class="ed-page-bg__sprig-peach"
-      src="/static/deco/bg-sprig-peach.png"
+      src="/static/deco/sprig-peach.svg"
       mode="aspectFit"
     />
     <image
       class="ed-page-bg__sprig-mint"
-      src="/static/deco/bg-sprig-mint.png"
+      src="/static/deco/sprig-mint.svg"
       mode="aspectFit"
     />
   </view>
@@ -28,8 +28,8 @@
  * 一级页背景（按设计稿分层还原）
  *
  * 分层（自下而上，全部 pointer-events: none）：
- *   wash / grain / hill-*  CSS 渐变 + 纸感 SVG（内联 base64）
- *   sun / sprig-*          设计切图 PNG，用 <image> 以保证微信端可见
+ *   wash / grain / hill-*  CSS 渐变 + 纸感 SVG
+ *   sun / sprig-*          装饰 SVG，用 <image> 以保证微信端可见
  */
 </script>
 
@@ -43,7 +43,7 @@
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
-  background-color: #fcf4e9;
+  background-color: $ed-color-canvas;
 }
 
 .ed-page-bg__wash,
@@ -101,10 +101,10 @@
 
 .ed-page-bg__sun {
   position: absolute;
-  top: 0rpx;
+  top: -40rpx;
   right: -20rpx;
-  width: 520rpx;
-  height: 520rpx;
+  width: 420rpx;
+  height: 420rpx;
   display: block;
   opacity: 0.95;
 }
