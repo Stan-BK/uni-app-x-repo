@@ -24,6 +24,15 @@ describe("validateWithdrawAmount", () => {
     expect(validateWithdrawAmount(199999)).toBeNull();
   });
 
+  it.each([Number.NaN, 1000.5, Infinity, -Infinity, 2 ** 53])(
+    "rejects non-safe-integer amount %s",
+    (value) => {
+      expect(validateWithdrawAmount(value)).toBe(
+        WithdrawalErrorCode.AmountTooSmall,
+      );
+    },
+  );
+
   it("rejects 2000 yuan (real-name collection not in scope)", () => {
     expect(validateWithdrawAmount(200000)).toBe(
       WithdrawalErrorCode.AmountTooLarge,

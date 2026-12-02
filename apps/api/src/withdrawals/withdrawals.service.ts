@@ -104,6 +104,7 @@ export class WithdrawalsService {
             outBillNo,
             amountCents: input.amountCents,
             status: WithdrawalStatus.creating,
+            createdAt: now,
           },
         });
         await tx.ledgerEntry.create({
@@ -116,6 +117,7 @@ export class WithdrawalsService {
             idempotencyKey: `withdraw:debit:${id}`,
             refType: "withdrawal",
             refId: id,
+            createdAt: now,
           },
         });
         await tx.walletAccount.update({
@@ -250,6 +252,8 @@ export class WithdrawalsService {
    * 终态迁移。条件更新保证只有一次能从非终态迁入终态；
    * 迁入 failed 时在同一事务内、持有钱包行锁退回余额（withdrawal_refund）。
    * succeeded 不改动余额（提现时已扣减）。
+   * fromStatuses 限定允许迁出的来源状态：NOT_FOUND_AFTER_CREATE 只能从 creating 失败，
+   * 避免并发回调刚把单据推进到 transferring 后又被「查不到单」误失败并退款。
    */
   async finish(
     id: string,
@@ -260,14 +264,16 @@ export class WithdrawalsService {
       failReason?: string | null;
     },
     now: Date,
+    fromStatuses: WithdrawalStatus[] = [
+      WithdrawalStatus.creating,
+      WithdrawalStatus.transferring,
+    ],
   ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const moved = await tx.withdrawal.updateMany({
         where: {
           id,
-          status: {
-            in: [WithdrawalStatus.creating, WithdrawalStatus.transferring],
-          },
+          status: { in: fromStatuses },
         },
         data: {
           status:
@@ -298,6 +304,7 @@ export class WithdrawalsService {
           idempotencyKey: `withdraw:refund:${id}`,
           refType: "withdrawal",
           refId: id,
+          createdAt: now,
         },
       });
       await tx.walletAccount.update({
@@ -341,6 +348,7 @@ export class WithdrawalsService {
           "failed",
           { failReason: "NOT_FOUND_AFTER_CREATE" },
           now,
+          [WithdrawalStatus.creating],
         );
       }
       return;

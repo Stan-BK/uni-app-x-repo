@@ -23,6 +23,10 @@ export type WechatTransferState =
 export function validateWithdrawAmount(
   amountCents: number,
 ): WithdrawalErrorCode | null {
+  // NaN / 小数 / Infinity 等非安全整数一律拒绝，避免 NaN 绕过区间比较
+  if (!Number.isSafeInteger(amountCents)) {
+    return WithdrawalErrorCode.AmountTooSmall;
+  }
   if (amountCents < WITHDRAW_MIN_CENTS) {
     return WithdrawalErrorCode.AmountTooSmall;
   }
