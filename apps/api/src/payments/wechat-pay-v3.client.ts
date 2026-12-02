@@ -236,7 +236,10 @@ export function parseWechatPayNotification(
   };
 }
 
-function assertNotificationTimestampFresh(timestamp: string, now: Date): void {
+export function assertNotificationTimestampFresh(
+  timestamp: string,
+  now: Date,
+): void {
   const ts = Number(timestamp);
   if (!Number.isFinite(ts)) {
     throw new UnauthorizedException("微信支付回调验签失败");
