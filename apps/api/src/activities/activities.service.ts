@@ -7,7 +7,12 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { ActivityLifecycle, FeeType, type Activity } from "@prisma/client";
+import {
+  ActivityCloseTarget,
+  ActivityLifecycle,
+  FeeType,
+  type Activity,
+} from "@prisma/client";
 import { logBusinessEvent } from "../common/log-business-event";
 import { PrismaService } from "../prisma/prisma.service";
 import { isActivityCategory } from "./activity-categories";
@@ -171,6 +176,9 @@ export class ActivitiesService {
     if (dto.publish) {
       await this.requireCanPublish(userId);
     }
+    if (activity.lifecycle === ActivityLifecycle.closing) {
+      throw new ConflictException("Cannot edit closing activity");
+    }
     if (activity.lifecycle === ActivityLifecycle.published) {
       throw new ConflictException("Cannot edit published activity");
     }
@@ -222,11 +230,17 @@ export class ActivitiesService {
       throw new ConflictException("Only published can unpublish to draft");
     }
     this.assertNotEnded(activity);
-    await this.registrationCancel.closeActivity(id);
-    return this.prisma.activity.update({
-      where: { id },
-      data: { lifecycle: ActivityLifecycle.draft },
+    const entered = await this.prisma.activity.updateMany({
+      where: { id, lifecycle: ActivityLifecycle.published },
+      data: {
+        lifecycle: ActivityLifecycle.closing,
+        closeTarget: ActivityCloseTarget.draft,
+      },
     });
+    if (entered.count === 0) {
+      throw new ConflictException("Only published can unpublish to draft");
+    }
+    return this.finishClosing(id);
   }
 
   async cancel(
@@ -242,14 +256,57 @@ export class ActivitiesService {
       throw new ConflictException("Cannot cancel from current state");
     }
     this.assertNotEnded(activity);
-    await this.registrationCancel.closeActivity(id);
-    return this.prisma.activity.update({
-      where: { id },
+    const cancelReason = reason ?? null;
+
+    if (activity.lifecycle === ActivityLifecycle.draft) {
+      const done = await this.prisma.activity.updateMany({
+        where: { id, lifecycle: ActivityLifecycle.draft },
+        data: { lifecycle: ActivityLifecycle.cancelled, cancelReason },
+      });
+      if (done.count === 0) {
+        throw new ConflictException("Cannot cancel from current state");
+      }
+      return this.prisma.activity.findUniqueOrThrow({ where: { id } });
+    }
+
+    const entered = await this.prisma.activity.updateMany({
+      where: { id, lifecycle: ActivityLifecycle.published },
       data: {
-        lifecycle: ActivityLifecycle.cancelled,
-        cancelReason: reason ?? null,
+        lifecycle: ActivityLifecycle.closing,
+        closeTarget: ActivityCloseTarget.cancelled,
+        cancelReason,
       },
     });
+    if (entered.count === 0) {
+      throw new ConflictException("Cannot cancel from current state");
+    }
+    return this.finishClosing(id);
+  }
+
+  /**
+   * 对 closing 活动执行一轮关单；全部完成则落到 closeTarget。
+   * 请求内与扫描器共用（ADR-0019）。非 closing 时原样返回。
+   */
+  async finishClosing(id: string): Promise<Activity> {
+    const activity = await this.prisma.activity.findUniqueOrThrow({
+      where: { id },
+    });
+    if (activity.lifecycle !== ActivityLifecycle.closing) {
+      return activity;
+    }
+    const { complete } = await this.registrationCancel.tryCloseActivity(id);
+    if (!complete) {
+      return activity;
+    }
+    const target =
+      activity.closeTarget === ActivityCloseTarget.cancelled
+        ? ActivityLifecycle.cancelled
+        : ActivityLifecycle.draft;
+    await this.prisma.activity.updateMany({
+      where: { id, lifecycle: ActivityLifecycle.closing },
+      data: { lifecycle: target, closeTarget: null },
+    });
+    return this.prisma.activity.findUniqueOrThrow({ where: { id } });
   }
 
   async listMine(

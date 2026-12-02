@@ -6,7 +6,7 @@ import {
   Logger,
 } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import { ActivityLifecycle, FeeType } from "@prisma/client";
+import { ActivityCloseTarget, ActivityLifecycle, FeeType } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaService } from "../prisma/prisma.service";
 import { ActivitiesService } from "./activities.service";
@@ -19,13 +19,16 @@ describe("ActivitiesService", () => {
     activity: {
       create: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       findFirst: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
       findMany: vi.fn(),
       count: vi.fn(),
     },
   };
   const cancelHook = {
     cancelAllForActivity: vi.fn(),
+    tryCloseActivity: vi.fn(),
     closeActivity: vi.fn(),
   };
 
@@ -156,48 +159,123 @@ describe("ActivitiesService", () => {
     expect(prisma.activity.update).not.toHaveBeenCalled();
   });
 
-  it("unpublish calls cancel hook and sets draft", async () => {
+  const publishedRow = {
+    id: "act-1",
+    ownerUserId: "user-1",
+    lifecycle: ActivityLifecycle.published,
+    closeTarget: null,
+    endAt: new Date("2030-01-02T12:00:00Z"),
+  };
+
+  it("update rejects when activity is closing", async () => {
     prisma.activity.findFirst.mockResolvedValue({
-      id: "act-1",
-      ownerUserId: "user-1",
-      lifecycle: ActivityLifecycle.published,
-      endAt: new Date("2030-01-02T12:00:00Z"),
+      ...publishedRow,
+      lifecycle: ActivityLifecycle.closing,
+      closeTarget: ActivityCloseTarget.draft,
     });
-    prisma.activity.update.mockResolvedValue({
-      id: "act-1",
-      lifecycle: ActivityLifecycle.draft,
-    });
-    cancelHook.closeActivity.mockResolvedValue(undefined);
+
+    await expect(
+      service.update("user-1", "act-1", { title: "改标题" }),
+    ).rejects.toThrow("Cannot edit closing activity");
+    expect(prisma.activity.update).not.toHaveBeenCalled();
+  });
+
+  it("unpublish enters closing(draft) then lands on draft when refunds complete", async () => {
+    prisma.activity.findFirst.mockResolvedValue(publishedRow);
+    prisma.activity.updateMany.mockResolvedValue({ count: 1 });
+    prisma.activity.findUniqueOrThrow
+      .mockResolvedValueOnce({
+        ...publishedRow,
+        lifecycle: ActivityLifecycle.closing,
+        closeTarget: ActivityCloseTarget.draft,
+      })
+      .mockResolvedValueOnce({
+        ...publishedRow,
+        lifecycle: ActivityLifecycle.draft,
+      });
+    cancelHook.tryCloseActivity.mockResolvedValue({ complete: true });
 
     const result = await service.unpublish("user-1", "act-1");
-    expect(cancelHook.closeActivity).toHaveBeenCalledWith("act-1");
+
+    expect(prisma.activity.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { id: "act-1", lifecycle: ActivityLifecycle.published },
+      data: {
+        lifecycle: ActivityLifecycle.closing,
+        closeTarget: ActivityCloseTarget.draft,
+      },
+    });
+    expect(cancelHook.tryCloseActivity).toHaveBeenCalledWith("act-1");
+    expect(prisma.activity.updateMany).toHaveBeenNthCalledWith(2, {
+      where: { id: "act-1", lifecycle: ActivityLifecycle.closing },
+      data: { lifecycle: ActivityLifecycle.draft, closeTarget: null },
+    });
     expect(result.lifecycle).toBe(ActivityLifecycle.draft);
+  });
+
+  it("unpublish stays closing when refunds are incomplete", async () => {
+    prisma.activity.findFirst.mockResolvedValue(publishedRow);
+    prisma.activity.updateMany.mockResolvedValue({ count: 1 });
+    prisma.activity.findUniqueOrThrow.mockResolvedValue({
+      ...publishedRow,
+      lifecycle: ActivityLifecycle.closing,
+      closeTarget: ActivityCloseTarget.draft,
+    });
+    cancelHook.tryCloseActivity.mockResolvedValue({ complete: false });
+
+    const result = await service.unpublish("user-1", "act-1");
+
+    expect(prisma.activity.updateMany).toHaveBeenCalledTimes(1);
+    expect(result.lifecycle).toBe(ActivityLifecycle.closing);
+    expect(result.closeTarget).toBe(ActivityCloseTarget.draft);
   });
 
   it("unpublish succeeds when canPublish is false but user still owns the activity", async () => {
     prisma.user.findUnique.mockResolvedValue({ canPublish: false });
-    prisma.activity.findFirst.mockResolvedValue({
-      id: "act-1",
-      ownerUserId: "user-1",
-      lifecycle: ActivityLifecycle.published,
-      endAt: new Date("2030-01-02T12:00:00Z"),
-    });
-    prisma.activity.update.mockResolvedValue({
-      id: "act-1",
-      lifecycle: ActivityLifecycle.draft,
-    });
-    cancelHook.closeActivity.mockResolvedValue(undefined);
+    prisma.activity.findFirst.mockResolvedValue(publishedRow);
+    prisma.activity.updateMany.mockResolvedValue({ count: 1 });
+    prisma.activity.findUniqueOrThrow
+      .mockResolvedValueOnce({
+        ...publishedRow,
+        lifecycle: ActivityLifecycle.closing,
+        closeTarget: ActivityCloseTarget.draft,
+      })
+      .mockResolvedValueOnce({
+        ...publishedRow,
+        lifecycle: ActivityLifecycle.draft,
+      });
+    cancelHook.tryCloseActivity.mockResolvedValue({ complete: true });
 
     const result = await service.unpublish("user-1", "act-1");
-    expect(cancelHook.closeActivity).toHaveBeenCalledWith("act-1");
     expect(result.lifecycle).toBe(ActivityLifecycle.draft);
+  });
+
+  it("unpublish rejects when activity is not published", async () => {
+    prisma.activity.findFirst.mockResolvedValue({
+      ...publishedRow,
+      lifecycle: ActivityLifecycle.closing,
+      closeTarget: ActivityCloseTarget.draft,
+    });
+
+    await expect(service.unpublish("user-1", "act-1")).rejects.toThrow(
+      "Only published can unpublish to draft",
+    );
+    expect(prisma.activity.updateMany).not.toHaveBeenCalled();
+    expect(cancelHook.tryCloseActivity).not.toHaveBeenCalled();
+  });
+
+  it("unpublish rejects with 409 when another request already left published", async () => {
+    prisma.activity.findFirst.mockResolvedValue(publishedRow);
+    prisma.activity.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(service.unpublish("user-1", "act-1")).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(cancelHook.tryCloseActivity).not.toHaveBeenCalled();
   });
 
   it("unpublish rejects when published activity endAt has passed", async () => {
     prisma.activity.findFirst.mockResolvedValue({
-      id: "act-1",
-      ownerUserId: "user-1",
-      lifecycle: ActivityLifecycle.published,
+      ...publishedRow,
       endAt: new Date("2020-01-02T12:00:00Z"),
     });
 
@@ -207,15 +285,95 @@ describe("ActivitiesService", () => {
     await expect(service.unpublish("user-1", "act-1")).rejects.toThrow(
       "Cannot modify ended activity",
     );
-    expect(cancelHook.closeActivity).not.toHaveBeenCalled();
-    expect(prisma.activity.update).not.toHaveBeenCalled();
+    expect(cancelHook.tryCloseActivity).not.toHaveBeenCalled();
+    expect(prisma.activity.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("cancel published enters closing(cancelled) with reason then lands on cancelled", async () => {
+    prisma.activity.findFirst.mockResolvedValue(publishedRow);
+    prisma.activity.updateMany.mockResolvedValue({ count: 1 });
+    prisma.activity.findUniqueOrThrow
+      .mockResolvedValueOnce({
+        ...publishedRow,
+        lifecycle: ActivityLifecycle.closing,
+        closeTarget: ActivityCloseTarget.cancelled,
+      })
+      .mockResolvedValueOnce({
+        ...publishedRow,
+        lifecycle: ActivityLifecycle.cancelled,
+      });
+    cancelHook.tryCloseActivity.mockResolvedValue({ complete: true });
+
+    const result = await service.cancel("user-1", "act-1", "天气原因");
+
+    expect(prisma.activity.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { id: "act-1", lifecycle: ActivityLifecycle.published },
+      data: {
+        lifecycle: ActivityLifecycle.closing,
+        closeTarget: ActivityCloseTarget.cancelled,
+        cancelReason: "天气原因",
+      },
+    });
+    expect(prisma.activity.updateMany).toHaveBeenNthCalledWith(2, {
+      where: { id: "act-1", lifecycle: ActivityLifecycle.closing },
+      data: { lifecycle: ActivityLifecycle.cancelled, closeTarget: null },
+    });
+    expect(result.lifecycle).toBe(ActivityLifecycle.cancelled);
+  });
+
+  it("cancel published stays closing when refunds are incomplete", async () => {
+    prisma.activity.findFirst.mockResolvedValue(publishedRow);
+    prisma.activity.updateMany.mockResolvedValue({ count: 1 });
+    prisma.activity.findUniqueOrThrow.mockResolvedValue({
+      ...publishedRow,
+      lifecycle: ActivityLifecycle.closing,
+      closeTarget: ActivityCloseTarget.cancelled,
+    });
+    cancelHook.tryCloseActivity.mockResolvedValue({ complete: false });
+
+    const result = await service.cancel("user-1", "act-1");
+
+    expect(prisma.activity.updateMany).toHaveBeenCalledTimes(1);
+    expect(result.lifecycle).toBe(ActivityLifecycle.closing);
+  });
+
+  it("cancel draft goes straight to cancelled without closing", async () => {
+    prisma.activity.findFirst.mockResolvedValue({
+      ...publishedRow,
+      lifecycle: ActivityLifecycle.draft,
+    });
+    prisma.activity.updateMany.mockResolvedValue({ count: 1 });
+    prisma.activity.findUniqueOrThrow.mockResolvedValue({
+      ...publishedRow,
+      lifecycle: ActivityLifecycle.cancelled,
+    });
+
+    const result = await service.cancel("user-1", "act-1", "不办了");
+
+    expect(prisma.activity.updateMany).toHaveBeenCalledWith({
+      where: { id: "act-1", lifecycle: ActivityLifecycle.draft },
+      data: { lifecycle: ActivityLifecycle.cancelled, cancelReason: "不办了" },
+    });
+    expect(cancelHook.tryCloseActivity).not.toHaveBeenCalled();
+    expect(result.lifecycle).toBe(ActivityLifecycle.cancelled);
+  });
+
+  it("cancel rejects closing activity", async () => {
+    prisma.activity.findFirst.mockResolvedValue({
+      ...publishedRow,
+      lifecycle: ActivityLifecycle.closing,
+      closeTarget: ActivityCloseTarget.draft,
+    });
+
+    await expect(service.cancel("user-1", "act-1")).rejects.toThrow(
+      "Cannot cancel from current state",
+    );
+    expect(prisma.activity.updateMany).not.toHaveBeenCalled();
   });
 
   it("cancel rejects when published activity endAt has passed", async () => {
     prisma.activity.findFirst.mockResolvedValue({
-      id: "act-1",
-      ownerUserId: "user-1",
-      lifecycle: ActivityLifecycle.published,
+      ...publishedRow,
       endAt: new Date("2020-01-02T12:00:00Z"),
     });
 
@@ -225,7 +383,20 @@ describe("ActivitiesService", () => {
     await expect(service.cancel("user-1", "act-1")).rejects.toThrow(
       "Cannot modify ended activity",
     );
-    expect(cancelHook.closeActivity).not.toHaveBeenCalled();
-    expect(prisma.activity.update).not.toHaveBeenCalled();
+    expect(cancelHook.tryCloseActivity).not.toHaveBeenCalled();
+    expect(prisma.activity.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("finishClosing is a no-op when activity is not closing", async () => {
+    prisma.activity.findUniqueOrThrow.mockResolvedValue({
+      ...publishedRow,
+      lifecycle: ActivityLifecycle.draft,
+    });
+
+    const result = await service.finishClosing("act-1");
+
+    expect(result.lifecycle).toBe(ActivityLifecycle.draft);
+    expect(cancelHook.tryCloseActivity).not.toHaveBeenCalled();
+    expect(prisma.activity.updateMany).not.toHaveBeenCalled();
   });
 });
