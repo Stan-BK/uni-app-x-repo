@@ -52,6 +52,8 @@ export type WithdrawalItem = {
 export type AdminWithdrawalRow = {
   id: string;
   userId: string;
+  /** 提现人昵称，未设置时为 null */
+  nickname: string | null;
   amountCents: number;
   status: WithdrawalStatusValue;
   failReason: string | null;
