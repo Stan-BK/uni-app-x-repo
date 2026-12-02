@@ -102,7 +102,7 @@
 | 项 | 标准 |
 | --- | --- |
 | 领域（P1-3） | 支付单、小程序 JSAPI 下单与回调验签、结束前退款、结算入账；幂等靠 Postgres 状态与唯一约束 |
-| 领域（P2） | 发布者提现、对账深化、支付宝等（另立 ADR） |
+| 领域（P2） | 发布者提现（[ADR-0020](./adr/0020-publisher-withdrawal.md) 代码已 Implemented，**待人工验收**：商户号开通商家转账、`transfer_scene_id` 与报备信息、HTTPS `notify_url`、真实转账联调，见 [deploy-docker.md §15](./deploy-docker.md)）；对账深化、支付宝等（另立 ADR） |
 | 平台 | 优先微信支付 JSAPI；其他端按开通情况适配 |
 | 异步 | P1-3 仍进程内关单/结算扫描；**MQ 随 P2 对账/补发再评估**（突破 8A） |
 | 缓存 | **P1-3 不上 Redis**；热点与回调去重仍库内；增长或 P2 再 **评估 Redis**（突破 6A） |

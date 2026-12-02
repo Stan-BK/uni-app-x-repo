@@ -32,6 +32,6 @@
 | [0017](./0017-activity-check-in.md) | 活动签到（确认到场） | Implemented |
 | [0018](./0018-caddy-automatic-https.md) | 单机 Caddy 自动 HTTPS，证书可导出 | Implemented |
 | [0019](./0019-activity-closing-state.md) | 活动关单中间态（退款中 `closing`） | Implemented |
-| [0020](./0020-publisher-withdrawal.md) | 发布者提现（微信商家转账） | Accepted |
+| [0020](./0020-publisher-withdrawal.md) | 发布者提现（微信商家转账） | Implemented |
 
 状态说明：`Proposed` → `Accepted` → `Implemented`；废弃用 `Superseded` / `Rejected`。

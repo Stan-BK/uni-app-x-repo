@@ -1,7 +1,7 @@
 # 发布者提现设计规格
 
 - **日期：** 2026-12-02
-- **状态：** Draft（待用户审阅）
+- **状态：** Implemented（代码与自动化测试已完成；真实微信转账与商户号配置的人工验收待执行）
 - **关联：** [ADR-0020](../../adr/0020-publisher-withdrawal.md)、[ADR-0014](../../adr/0014-paid-registration-and-settlement.md)、[ADR-0019](../../adr/0019-activity-closing-state.md)、[收费报名与结算设计](./2026-10-24-paid-registration-and-settlement-design.md)、[钱包明细与待结算设计](./2026-11-11-wallet-ledger-and-pending-design.md)
 
 ## 1. 目标与范围
@@ -141,11 +141,11 @@ model Withdrawal {
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | POST | `/me/withdrawals` | 发起提现，返回提现单与 `packageInfo` |
-| GET | `/me/withdrawals` | 本人提现分页列表 |
+| GET | `/me/withdrawals` | 本人提现列表：**不分页**，按创建时间倒序返回最近 50 条，响应 `{ items }` |
 | GET | `/me/withdrawals/:id` | 详情；需要时附带 `packageInfo` |
 | POST | `/payments/wechat/transfer-notify` | 微信商家转账回调（公开） |
 | GET | `/me/wallet` | 增加 `withdrawingCents` |
-| GET | `/admin/withdrawals` | 运营只读列表，可按 `status` 筛选 |
+| GET | `/admin/withdrawals` | 运营只读列表，可按 `status` 筛选；**不分页**，按创建时间倒序最多返回最近 100 条 |
 
 - 鉴权：`/me/*` 复用 `UserJwtGuard`；`/admin/*` 复用现有 RBAC，权限码为只读。
 - 金额单位统一为分，展示层换算为元。

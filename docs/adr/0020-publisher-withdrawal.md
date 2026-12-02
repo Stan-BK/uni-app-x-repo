@@ -1,6 +1,6 @@
 # ADR-0020: 发布者提现（微信商家转账）
 
-- **状态：** Accepted
+- **状态：** Implemented
 - **日期：** 2026-12-02
 - **关联：** roadmap P2、PRD D-06、[ADR-0010](./0010-backend-ops-stack.md)、[ADR-0014](./0014-paid-registration-and-settlement.md)、[ADR-0019](./0019-activity-closing-state.md)
 - **设计规格：** [发布者提现设计](../superpowers/specs/2026-12-02-publisher-withdrawal-design.md)
@@ -53,5 +53,7 @@ ADR-0014 开放了收费报名与活动结束后的净额入账（`WalletAccount
   - 上线前需完成商户号「商家转账」开通、`transfer_scene_id` 申请、HTTPS `notify_url` 配置，并确认商户号余额充足。
   - 创建与查单的边界行为（查不到单时的表现）须在实现阶段用微信沙箱或测试商户号核实。
   - 手续费政策须以微信官方费率为准，本 ADR 不假定免费。
+- 实现入口：后端 `apps/api/src/withdrawals`（发起、同步、回调、扫描）与 `apps/api/src/admin-withdrawals`（只读）；小程序 `apps/mp/src/pages/mine/withdraw.vue`；后台 `apps/admin/src/views/Withdrawals.vue`。
+- 待人工验收：真实微信转账、商户号「商家转账」开通与转账场景报备、`notify_url` 回调联调、24 小时过期退回；未完成前不得视为生产可用。
 - 不做：支付宝、银行卡、收款人实名采集、批量转账、人工审核队列、Admin 改余额。
 </contents>

@@ -238,16 +238,20 @@
 
 ### P2-提现（发布者提现）
 
-**ADR：** [0020](./adr/0020-publisher-withdrawal.md)（Accepted）  
+**ADR：** [0020](./adr/0020-publisher-withdrawal.md)（Implemented）  
 **设计：** [docs/superpowers/specs/2026-12-02-publisher-withdrawal-design.md](./superpowers/specs/2026-12-02-publisher-withdrawal-design.md)
 
-- [ ] 微信商家转账（用户确认模式）发起、扣减与失败退回
-- [ ] 回调 + 定时查单同步状态
-- [ ] 小程序钱包页提现入口与「去确认收款」
-- [ ] Admin 只读提现列表
+- [x] 微信商家转账（用户确认模式）发起、扣减与失败退回
+- [x] 回调 + 定时查单同步状态
+- [x] 小程序钱包页提现入口与「去确认收款」
+- [x] Admin 只读提现列表
+- [ ] **待人工验收：** 测试商户号真实转账（发起 → 小程序拉起确认收款 → 到账、钱包「提现中」归零）
+- [ ] **待人工验收：** 不确认 / 失败 / 24 小时过期后余额退回，流水显示「提现退回」
+- [ ] **待人工验收：** 商户号开通「商家转账」、转账场景与报备信息、`notify_url` 回调联调（运维前置）
 
 **验收：** 见设计规格 §11。**本期不做：** 支付宝、银行卡、人工审核、批量转账。  
-**前置（运维）：** 商户号开通商家转账、`transfer_scene_id`、HTTPS `notify_url`。
+**前置（运维）：** 商户号开通商家转账、`transfer_scene_id`、转账场景报备信息、HTTPS `notify_url`；环境变量见 [deploy-docker.md §15](./deploy-docker.md)。  
+**验收状态（2026-12-02）：** 代码已完成；API 全量自动化测试（465 passed，含 DB 集成）、shared / admin / mp-weixin 构建通过；真实微信转账与商户号配置的人工验收**待人工执行**。
 
 对应基础设施：P2 提现/对账深化前可评估 Redis / MQ（**P1-3 收费报名仍不上 Redis/MQ**）；部署仍可为 Docker 单机，峰值前启动阶段 D（多副本 / 主从）。
 
