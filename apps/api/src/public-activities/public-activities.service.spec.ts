@@ -428,6 +428,22 @@ describe("PublicActivitiesService", () => {
     }
   });
 
+  it("get throws closing with code", async () => {
+    prisma.activity.findUnique.mockResolvedValue({
+      id: "a1",
+      lifecycle: ActivityLifecycle.closing,
+      owner: { nickname: "x" },
+    });
+    try {
+      await service.getById("a1");
+      expect.fail("should throw");
+    } catch (e) {
+      expect(e).toBeInstanceOf(NotFoundException);
+      const body = (e as NotFoundException).getResponse() as { code?: string };
+      expect(body.code).toBe("ACTIVITY_CLOSING");
+    }
+  });
+
   it("get draft as not found without code", async () => {
     prisma.activity.findUnique.mockResolvedValue({
       id: "a1",

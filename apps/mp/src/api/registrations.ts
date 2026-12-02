@@ -32,6 +32,7 @@ export type Registration = {
     endAt?: string | null;
     place: string;
     displayStatus?: string;
+    lifecycle?: string;
     allowUserCancel?: boolean;
     refundable?: boolean;
     registrationDeadlineAt?: string | null;

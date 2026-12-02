@@ -368,6 +368,23 @@ describeDb("SettlementService", () => {
     expect(result.settled).toBe(false);
   });
 
+  it("does not settle closing activities even when endAt has passed", async () => {
+    const owner = await createOwner();
+    const guest = await createParticipant();
+    const activity = await createPaidActivity(owner.id, {
+      lifecycle: ActivityLifecycle.closing,
+    });
+    await createPaidOrder(activity.id, guest.id, 500);
+
+    const result = await settlementService.settleActivity(activity.id, now);
+    expect(result.settled).toBe(false);
+    expect(
+      await prisma.activitySettlement.findUnique({
+        where: { activityId: activity.id },
+      }),
+    ).toBeNull();
+  });
+
   it("settles removed activity with zero net without ledger", async () => {
     const owner = await createOwner();
     const guest = await createParticipant();
@@ -454,6 +471,25 @@ describeDb("SettlementService", () => {
       const wallet = await settlementService.getWallet(owner.id);
       expect(wallet.availableCents).toBe(900);
       expect(wallet.pendingCents).toBe(180);
+    });
+
+    it("excludes closing activities from pendingCents and pending list", async () => {
+      const owner = await createOwner();
+      const guest = await createParticipant();
+      const closing = await createPaidActivity(owner.id, {
+        platformFeeBps: 1000,
+        lifecycle: ActivityLifecycle.closing,
+      });
+      await createPaidOrder(closing.id, guest.id, 500);
+      const published = await createPaidActivity(owner.id, {
+        platformFeeBps: 1000,
+      });
+      await createPaidOrder(published.id, guest.id, 200);
+
+      const wallet = await settlementService.getWallet(owner.id);
+      const pending = await settlementService.listPending(owner.id, {});
+      expect(wallet.pendingCents).toBe(180);
+      expect(pending.items.map((i) => i.activityId)).toEqual([published.id]);
     });
 
     it("returns only availableCents and pendingCents", async () => {

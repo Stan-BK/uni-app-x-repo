@@ -51,8 +51,8 @@
 
 ## 核心状态（逻辑）
 
-- 活动生命周期：`draft | published | cancelled | removed | ended`（单一状态；`ended` 可由时间计算）  
-- 所有者发布选项：退回草稿或取消活动；运营下架为 `removed`  
+- 活动生命周期：`draft | published | closing | cancelled | removed | ended`（单一状态；`ended` 可由时间计算；`closing` 为退回草稿 / 取消活动时的退款中间态，见 ADR-0019）
+- 所有者发布选项：退回草稿或取消活动（先进入 `closing`，已支付报名全部退款成功后落到 `draft` / `cancelled`）；运营下架为 `removed`
 - ~~活动审核态~~：已废弃（见 ADR-0005）  
 - 报名：`confirmed`（免费直接成功）；收费待支付为 `pending_payment`（占名额）；`pending_review` 等预留；支付单/退款/结算见 ADR-0014  
 

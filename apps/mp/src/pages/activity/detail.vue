@@ -375,6 +375,7 @@ function resolveErrorMessage(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.code === "ACTIVITY_CANCELLED") return "活动已取消";
     if (err.code === "ACTIVITY_REMOVED") return "活动已下架";
+    if (err.code === "ACTIVITY_CLOSING") return "活动已关闭";
     if (err.status === 404) return "活动不存在或已下架";
     return err.message || "加载失败";
   }

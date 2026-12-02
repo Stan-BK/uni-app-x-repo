@@ -429,6 +429,13 @@ export class WechatPayV3Client implements WechatPayPort {
       if (isWechatErrorCode(error, "ORDERPAID")) {
         return "paid";
       }
+      // Never created on WeChat side, or already closed: treat as closed.
+      if (
+        isWechatErrorCode(error, "ORDER_NOT_EXIST") ||
+        isWechatErrorCode(error, "ORDERCLOSED")
+      ) {
+        return "closed";
+      }
       throw error;
     }
   }

@@ -1,4 +1,5 @@
 import { ConfigService } from "@nestjs/config";
+import { ConflictException } from "@nestjs/common";
 import { RegistrationErrorCode } from "@activity/shared";
 import {
   PaymentOrderStatus,
@@ -52,6 +53,7 @@ describe("PaymentsService", () => {
     paymentOrder: {
       findFirst: vi.fn(),
       findUnique: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
       findMany: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
@@ -63,6 +65,7 @@ describe("PaymentsService", () => {
       create: vi.fn(),
       findUnique: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
     },
   };
 
@@ -163,7 +166,7 @@ describe("PaymentsService", () => {
       });
 
       expect(createSpy).not.toHaveBeenCalled();
-      expect(prisma.paymentOrder.update).not.toHaveBeenCalled();
+      expect(prisma.paymentOrder.updateMany).not.toHaveBeenCalled();
       expect(first.status).toBe("pending");
       expect(second.status).toBe("pending");
       expect(first.pay!.package).toBe("prepay_id=fake-prepay-1");
@@ -173,10 +176,11 @@ describe("PaymentsService", () => {
 
     it("creates jsapi with current outTradeNo when prepayId missing", async () => {
       prisma.paymentOrder.findFirst.mockResolvedValue(basePaymentOrder);
-      prisma.paymentOrder.update.mockImplementation(async ({ data }) => ({
+      prisma.paymentOrder.updateMany.mockResolvedValue({ count: 1 });
+      prisma.paymentOrder.findUniqueOrThrow.mockResolvedValue({
         ...basePaymentOrder,
-        ...data,
-      }));
+        prepayId: "fake-prepay-1",
+      });
 
       const result = await service.prepare("reg1", {
         amountCents: 100,
@@ -187,22 +191,61 @@ describe("PaymentsService", () => {
 
       expect(result.status).toBe("pending");
       expect(result.pay?.package).toBe("prepay_id=fake-prepay-1");
-      expect(prisma.paymentOrder.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: "pay1" },
-          data: { prepayId: "fake-prepay-1" },
+      expect(prisma.paymentOrder.updateMany).toHaveBeenCalledWith({
+        where: { id: "pay1", status: PaymentOrderStatus.pending },
+        data: { prepayId: "fake-prepay-1" },
+      });
+    });
+
+    it("rejects with ACTIVITY_CLOSING and closes wechat order when payment order closed after createJsapi", async () => {
+      prisma.paymentOrder.findFirst.mockResolvedValue(basePaymentOrder);
+      prisma.paymentOrder.updateMany.mockResolvedValue({ count: 0 });
+      const closeSpy = vi.spyOn(wechatPay, "close");
+
+      const error = await service
+        .prepare("reg1", {
+          amountCents: 100,
+          description: "活动报名",
+          payerOpenId: "openid-1",
+          now: baseNow,
+        })
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ConflictException);
+      expect((error as ConflictException).getResponse()).toMatchObject({
+        code: RegistrationErrorCode.ActivityClosing,
+      });
+      expect(closeSpy).toHaveBeenCalledWith("PO-ORIGINAL");
+      expect(prisma.paymentOrder.findUniqueOrThrow).not.toHaveBeenCalled();
+    });
+
+    it("still throws ACTIVITY_CLOSING when best-effort wechat close fails", async () => {
+      prisma.paymentOrder.findFirst.mockResolvedValue(basePaymentOrder);
+      prisma.paymentOrder.updateMany.mockResolvedValue({ count: 0 });
+      vi.spyOn(wechatPay, "close").mockRejectedValue(new Error("wechat down"));
+
+      await expect(
+        service.prepare("reg1", {
+          amountCents: 100,
+          description: "活动报名",
+          payerOpenId: "openid-1",
+          now: baseNow,
         }),
-      );
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: RegistrationErrorCode.ActivityClosing,
+        }),
+      });
     });
 
     it("closes and rotates outTradeNo when merchant order exists locally without prepayId", async () => {
       wechatPay.seedOrder("PO-ORIGINAL", 100);
       prisma.paymentOrder.findFirst.mockResolvedValue(basePaymentOrder);
       prisma.paymentOrder.updateMany.mockResolvedValue({ count: 1 });
-      prisma.paymentOrder.update.mockImplementation(async ({ data }) => ({
+      prisma.paymentOrder.findUniqueOrThrow.mockResolvedValue({
         ...basePaymentOrder,
-        ...data,
-      }));
+        prepayId: "fake-prepay-1",
+      });
       const closeSpy = vi.spyOn(wechatPay, "close");
 
       const result = await service.prepare("reg1", {
@@ -212,16 +255,74 @@ describe("PaymentsService", () => {
         now: baseNow,
       });
 
-      expect(prisma.paymentOrder.updateMany).toHaveBeenCalledWith(
+      expect(prisma.paymentOrder.updateMany).toHaveBeenNthCalledWith(
+        1,
         expect.objectContaining({
-          where: { id: "pay1", outTradeNo: "PO-ORIGINAL" },
+          where: {
+            id: "pay1",
+            outTradeNo: "PO-ORIGINAL",
+            status: PaymentOrderStatus.pending,
+          },
         }),
       );
       expect(closeSpy).toHaveBeenCalledWith("PO-ORIGINAL");
       const rotateCall = prisma.paymentOrder.updateMany.mock.calls[0]?.[0];
       expect(rotateCall?.data.outTradeNo).not.toBe("PO-ORIGINAL");
+      expect(prisma.paymentOrder.updateMany).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          where: { id: "pay1", status: PaymentOrderStatus.pending },
+          data: { prepayId: expect.stringMatching(/^fake-prepay-/) },
+        }),
+      );
       expect(result.status).toBe("pending");
       expect(result.pay?.package).toMatch(/^prepay_id=fake-prepay-/);
+    });
+
+    it("rejects with ACTIVITY_CLOSING and closes new wechat order when rotated order closed before prepayId write", async () => {
+      wechatPay.seedOrder("PO-ORIGINAL", 100);
+      prisma.paymentOrder.findFirst.mockResolvedValue(basePaymentOrder);
+      prisma.paymentOrder.updateMany
+        .mockResolvedValueOnce({ count: 1 })
+        .mockResolvedValueOnce({ count: 0 });
+      const closeSpy = vi.spyOn(wechatPay, "close");
+
+      await expect(
+        service.prepare("reg1", {
+          amountCents: 100,
+          description: "活动报名",
+          payerOpenId: "openid-1",
+          now: baseNow,
+        }),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: RegistrationErrorCode.ActivityClosing,
+        }),
+      });
+
+      const rotatedNo =
+        prisma.paymentOrder.updateMany.mock.calls[0]?.[0].data.outTradeNo;
+      expect(closeSpy).toHaveBeenCalledWith("PO-ORIGINAL");
+      expect(closeSpy).toHaveBeenCalledWith(rotatedNo);
+    });
+
+    it("keeps PaymentMismatch when rotation matches no pending order", async () => {
+      wechatPay.seedOrder("PO-ORIGINAL", 100);
+      prisma.paymentOrder.findFirst.mockResolvedValue(basePaymentOrder);
+      prisma.paymentOrder.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        service.prepare("reg1", {
+          amountCents: 100,
+          description: "活动报名",
+          payerOpenId: "openid-1",
+          now: baseNow,
+        }),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: RegistrationErrorCode.PaymentMismatch,
+        }),
+      });
     });
 
     it("confirms when query returns SUCCESS without creating jsapi", async () => {
@@ -553,6 +654,42 @@ describe("PaymentsService", () => {
     });
   });
 
+  describe("closeUnpaidForActivity", () => {
+    it("continues with the next order when one wechat query throws", async () => {
+      const second = {
+        ...basePaymentOrder,
+        id: "pay2",
+        registrationId: "reg2",
+        outTradeNo: "PO-SECOND",
+        registration: { ...pendingRegistration, id: "reg2" },
+      };
+      prisma.paymentOrder.findMany.mockResolvedValue([
+        basePaymentOrder,
+        second,
+      ]);
+      vi.spyOn(wechatPay, "query").mockImplementation(async (outTradeNo) => {
+        if (outTradeNo === "PO-ORIGINAL") {
+          throw new Error("wechat query down");
+        }
+        return { tradeState: "NOTPAY", transactionId: null, amountCents: null };
+      });
+
+      await expect(
+        service.closeUnpaidForActivity("act1"),
+      ).resolves.toBeUndefined();
+
+      expect(tx.paymentOrder.update).toHaveBeenCalledTimes(1);
+      expect(tx.paymentOrder.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "pay2" },
+          data: expect.objectContaining({
+            status: PaymentOrderStatus.closed,
+          }),
+        }),
+      );
+    });
+  });
+
   describe("refundPaid", () => {
     it("marks refund succeeded and cancels registration", async () => {
       prisma.paymentOrder.findUnique.mockResolvedValue(paidOrderForRefund());
@@ -627,11 +764,11 @@ describe("PaymentsService", () => {
 
       await service.refundPaid("pay1", "activity_closed");
 
-      expect(prisma.refund.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: { status: RefundStatus.failed },
-        }),
-      );
+      expect(prisma.refund.updateMany).toHaveBeenCalledWith({
+        where: { id: "ref1", status: { not: RefundStatus.succeeded } },
+        data: { status: RefundStatus.failed },
+      });
+      expect(prisma.refund.update).not.toHaveBeenCalled();
       expect(tx.paymentOrder.update).not.toHaveBeenCalled();
       expect(tx.registration.update).not.toHaveBeenCalled();
       expect(

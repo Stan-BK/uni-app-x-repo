@@ -24,6 +24,7 @@ type Tone = "ok" | "warn" | "danger" | "info" | "neutral";
 const LIFECYCLE_META: Record<string, { label: string; tone: Tone }> = {
   [ActivityLifecycleStatus.Draft]: { label: "草稿", tone: "neutral" },
   [ActivityLifecycleStatus.Published]: { label: "已发布", tone: "ok" },
+  [ActivityLifecycleStatus.Closing]: { label: "退款中", tone: "warn" },
   [ActivityLifecycleStatus.Cancelled]: { label: "已取消", tone: "warn" },
   [ActivityLifecycleStatus.Removed]: { label: "已下架", tone: "danger" },
   [ActivityLifecycleStatus.Ended]: { label: "已结束", tone: "neutral" },
@@ -93,6 +94,7 @@ watch(lifecycleFilter, () => {
         >
           <el-option label="全部" value="" />
           <el-option label="已发布" :value="ActivityLifecycleStatus.Published" />
+          <el-option label="退款中" :value="ActivityLifecycleStatus.Closing" />
           <el-option label="草稿" :value="ActivityLifecycleStatus.Draft" />
           <el-option label="已下架" :value="ActivityLifecycleStatus.Removed" />
           <el-option label="已取消" :value="ActivityLifecycleStatus.Cancelled" />
@@ -134,6 +136,18 @@ watch(lifecycleFilter, () => {
             :tone="lifecycleMeta(row.lifecycle).tone"
             :label="lifecycleMeta(row.lifecycle).label"
           />
+        </template>
+      </el-table-column>
+      <el-table-column label="关闭进度" min-width="200">
+        <template #default="{ row }">
+          <span
+            v-if="row.lifecycle === ActivityLifecycleStatus.Closing"
+            class="text-secondary"
+          >
+            将变为{{ row.closeTarget === "draft" ? "草稿" : "已取消" }}
+            · 未完成退款 {{ row.pendingRefundCount ?? 0 }} 笔
+          </span>
+          <span v-else class="text-muted">—</span>
         </template>
       </el-table-column>
       <el-table-column label="费用" width="110">

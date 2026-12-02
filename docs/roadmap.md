@@ -195,6 +195,22 @@
 
 ---
 
+## P1-6 活动关单中间态（退款中）
+
+**ADR：** [0019](./adr/0019-activity-closing-state.md)（Implemented）  
+**设计：** [docs/superpowers/specs/2026-12-02-activity-closing-state-design.md](./superpowers/specs/2026-12-02-activity-closing-state-design.md)
+
+- [x] shared 枚举 / 错误码 + Prisma migration（`closing`、`closeTarget`）
+- [x] `unpublish` / `cancel` 先进入 `closing`，请求内尽力退一轮，未完成由每分钟扫描补完
+- [x] `tryCloseActivity` 与「无 `pending` 支付单」完成条件；运营下架行为不变
+- [x] `closing` 期间拦截：报名 / 支付 / 编辑 / 再次退回取消 / 公开详情；结算不处理 `closing`
+- [x] 小程序：「我的活动」退款中标签与按钮隐藏、详情提示、我的报名「退款处理中」、公开详情错误态
+- [x] 运营后台：活动列表「退款中」状态、筛选与未完成退款笔数
+
+**验收：** 见设计规格 §11。不含：回滚、手动重试按钮、运营下架走 `closing`。手工验收（微信开发者工具 + 测试商户号）与带 DB 的 `settlement` 集成测试待人工执行。
+
+---
+
 ## P1（后置）
 
 分类等高级筛选、举报、统计看板。  

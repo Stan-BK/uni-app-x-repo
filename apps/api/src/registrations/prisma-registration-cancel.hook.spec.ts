@@ -22,11 +22,11 @@ describe("PrismaRegistrationCancelHook", () => {
   };
   const prisma = {
     registration: { updateMany: vi.fn() },
-    paymentOrder: { findMany: vi.fn() },
+    paymentOrder: { findMany: vi.fn(), count: vi.fn() },
   };
 
   beforeEach(async () => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     const moduleRef = await Test.createTestingModule({
       providers: [
         PrismaRegistrationCancelHook,
@@ -62,16 +62,19 @@ describe("PrismaRegistrationCancelHook", () => {
     );
   });
 
-  it("closeActivity closes unpaid, refunds paid without succeeded refund, cancels free confirmed", async () => {
+  it("tryCloseActivity closes unpaid, refunds paid, cancels free confirmed and reports complete", async () => {
     paymentsService.closeUnpaidForActivity.mockResolvedValue(undefined);
-    prisma.paymentOrder.findMany
-      .mockResolvedValueOnce([{ id: "pay-1" }, { id: "pay-2" }])
-      .mockResolvedValueOnce([]);
+    prisma.paymentOrder.findMany.mockResolvedValue([
+      { id: "pay-1" },
+      { id: "pay-2" },
+    ]);
     paymentsService.refundPaid.mockResolvedValue(undefined);
+    prisma.paymentOrder.count.mockResolvedValue(0);
     prisma.registration.updateMany.mockResolvedValue({ count: 1 });
 
-    await hook.closeActivity("act-1");
+    const result = await hook.tryCloseActivity("act-1");
 
+    expect(result).toEqual({ complete: true });
     expect(paymentsService.closeUnpaidForActivity).toHaveBeenCalledWith(
       "act-1",
     );
@@ -94,6 +97,21 @@ describe("PrismaRegistrationCancelHook", () => {
       "pay-2",
       "activity_closed",
     );
+    expect(prisma.paymentOrder.count).toHaveBeenCalledWith({
+      where: {
+        registration: { activityId: "act-1" },
+        OR: [
+          { status: PaymentOrderStatus.pending },
+          {
+            status: PaymentOrderStatus.paid,
+            OR: [
+              { refund: null },
+              { refund: { status: { not: RefundStatus.succeeded } } },
+            ],
+          },
+        ],
+      },
+    });
     expect(prisma.registration.updateMany).toHaveBeenCalledWith({
       where: {
         activityId: "act-1",
@@ -110,20 +128,75 @@ describe("PrismaRegistrationCancelHook", () => {
     );
   });
 
-  it("closeActivity throws when paid orders remain without succeeded refund", async () => {
+  it("tryCloseActivity reports incomplete and skips free cancel while orders are unfinished", async () => {
     paymentsService.closeUnpaidForActivity.mockResolvedValue(undefined);
-    prisma.paymentOrder.findMany
-      .mockResolvedValueOnce([{ id: "pay-1" }])
-      .mockResolvedValueOnce([{ id: "pay-1" }]);
+    prisma.paymentOrder.findMany.mockResolvedValue([{ id: "pay-1" }]);
+    paymentsService.refundPaid.mockResolvedValue(undefined);
+    prisma.paymentOrder.count.mockResolvedValue(1);
 
-    await expect(hook.closeActivity("act-1")).rejects.toMatchObject({
-      response: { message: "退款未完成，请稍后重试" },
-    });
+    const result = await hook.tryCloseActivity("act-1");
 
+    expect(result).toEqual({ complete: false });
+    expect(prisma.registration.updateMany).not.toHaveBeenCalled();
+    expect(
+      subscribeMessageJobs.cancelPendingForActivityId,
+    ).not.toHaveBeenCalled();
+  });
+
+  it("tryCloseActivity keeps refunding other orders when one refund throws", async () => {
+    paymentsService.closeUnpaidForActivity.mockResolvedValue(undefined);
+    prisma.paymentOrder.findMany.mockResolvedValue([
+      { id: "pay-1" },
+      { id: "pay-2" },
+    ]);
+    paymentsService.refundPaid
+      .mockRejectedValueOnce(new Error("wechat down"))
+      .mockResolvedValueOnce(undefined);
+    prisma.paymentOrder.count.mockResolvedValue(1);
+
+    const result = await hook.tryCloseActivity("act-1");
+
+    expect(result).toEqual({ complete: false });
+    expect(paymentsService.refundPaid).toHaveBeenCalledTimes(2);
+    expect(prisma.registration.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("tryCloseActivity does not throw when closing unpaid orders fails and still refunds paid ones", async () => {
+    paymentsService.closeUnpaidForActivity.mockRejectedValue(
+      new Error("wechat query failed"),
+    );
+    prisma.paymentOrder.findMany.mockResolvedValue([{ id: "pay-1" }]);
+    paymentsService.refundPaid.mockResolvedValue(undefined);
+    prisma.paymentOrder.count.mockResolvedValue(1);
+
+    const result = await hook.tryCloseActivity("act-1");
+
+    expect(result).toEqual({ complete: false });
     expect(paymentsService.refundPaid).toHaveBeenCalledWith(
       "pay-1",
       "activity_closed",
     );
+    expect(prisma.registration.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("closeActivity resolves when close is complete", async () => {
+    paymentsService.closeUnpaidForActivity.mockResolvedValue(undefined);
+    prisma.paymentOrder.findMany.mockResolvedValue([]);
+    prisma.paymentOrder.count.mockResolvedValue(0);
+    prisma.registration.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(hook.closeActivity("act-1")).resolves.toBeUndefined();
+  });
+
+  it("closeActivity throws when close is incomplete", async () => {
+    paymentsService.closeUnpaidForActivity.mockResolvedValue(undefined);
+    prisma.paymentOrder.findMany.mockResolvedValue([{ id: "pay-1" }]);
+    paymentsService.refundPaid.mockResolvedValue(undefined);
+    prisma.paymentOrder.count.mockResolvedValue(1);
+
+    await expect(hook.closeActivity("act-1")).rejects.toMatchObject({
+      response: { message: "退款未完成，请稍后重试" },
+    });
     expect(prisma.registration.updateMany).not.toHaveBeenCalled();
     expect(
       subscribeMessageJobs.cancelPendingForActivityId,

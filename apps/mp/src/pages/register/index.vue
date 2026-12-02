@@ -132,6 +132,8 @@ function toastForError(err: unknown): string {
         return "暂不支持线上报名";
       case "ACTIVITY_ENDED":
         return "活动已结束";
+      case "ACTIVITY_CLOSING":
+        return "活动正在关闭，暂不可报名";
       case "ACTIVITY_NOT_OPENABLE":
         return "活动暂不可报名";
       default:
@@ -151,7 +153,8 @@ async function load(id: string) {
     uni.setNavigationBarTitle({ title: "报名" });
   } catch (err) {
     if (err instanceof ApiError) {
-      if (err.status === 404) errorMessage.value = "活动不存在或已下架";
+      if (err.code === "ACTIVITY_CLOSING") errorMessage.value = "活动已关闭";
+      else if (err.status === 404) errorMessage.value = "活动不存在或已下架";
       else errorMessage.value = err.message || "加载失败";
     } else {
       errorMessage.value = "加载失败";

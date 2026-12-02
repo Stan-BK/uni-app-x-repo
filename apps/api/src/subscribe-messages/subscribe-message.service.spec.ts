@@ -139,6 +139,18 @@ describe("SubscribeMessageService", () => {
     expect(String(data.lastError).length).toBeLessThanOrEqual(120);
   });
 
+  it.each([ActivityLifecycle.closing, ActivityLifecycle.draft])(
+    "cancels without sending when activity lifecycle is %s",
+    async (lifecycle) => {
+      seed([makeJob({ lifecycle })]);
+      await service.scan(now);
+      expect(weixin.sent).toHaveLength(0);
+      expect(lastUpdateData()).toMatchObject({
+        status: SubscribeMessageJobStatus.cancelled,
+      });
+    },
+  );
+
   it("cancels when registration not confirmed", async () => {
     seed([makeJob({ registrationStatus: RegistrationStatus.cancelled })]);
     await service.scan(now);

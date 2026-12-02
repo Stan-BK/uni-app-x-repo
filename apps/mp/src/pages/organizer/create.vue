@@ -644,6 +644,7 @@ const API_MESSAGE_ZH: Record<string, string> = {
   "Cannot cancel from current state": "当前状态不可取消",
   "Cannot edit activity in terminal state": "活动已结束/取消/下架，不可编辑",
   "Cannot edit published activity": "已发布活动不可直接修改，请先退回草稿",
+  "Cannot edit closing activity": "活动正在退款处理中，暂不可编辑",
   "title is required": "请填写标题",
 };
 

@@ -100,6 +100,20 @@ export class RegistrationsService {
     const { activityId } = input;
     const now = new Date();
 
+    // Light pre-check (ADR-0019): reconcile below runs before the activity
+    // lock and would otherwise bypass ACTIVITY_CLOSING. Missing activity is
+    // left to the locked path (404).
+    const lifecycleRow = await this.prisma.activity.findUnique({
+      where: { id: activityId },
+      select: { lifecycle: true },
+    });
+    if (lifecycleRow?.lifecycle === ActivityLifecycle.closing) {
+      throw new ConflictException({
+        message: "活动正在关闭，暂不可报名",
+        code: RegistrationErrorCode.ActivityClosing,
+      });
+    }
+
     const confirmedAfterClose =
       await this.reconcileExpiredPendingPayment(userId, activityId, now);
     if (confirmedAfterClose) {
@@ -319,6 +333,13 @@ export class RegistrationsService {
       });
     }
 
+    if (row.activity.lifecycle === ActivityLifecycle.closing) {
+      throw new ConflictException({
+        message: "活动正在关闭，暂不可取消",
+        code: RegistrationErrorCode.NotCancellable,
+      });
+    }
+
     if (row.activity.feeType === FeeType.paid) {
       if (row.activity.lifecycle !== ActivityLifecycle.published) {
         throw new ConflictException({
@@ -417,6 +438,7 @@ export class RegistrationsService {
           activity: {
             select: {
               id: true,
+              lifecycle: true,
               title: true,
               coverUrl: true,
               startAt: true,
@@ -455,6 +477,7 @@ export class RegistrationsService {
         ...toRegistrationDto(row),
         activity: {
           id: row.activity.id,
+          lifecycle: row.activity.lifecycle,
           title: row.activity.title,
           coverUrl: row.activity.coverUrl,
           startAt: row.activity.startAt?.toISOString() ?? null,
@@ -762,6 +785,12 @@ export class RegistrationsService {
   }
 
   private assertActivityOpenable(activity: LockedActivity, now: Date) {
+    if (activity.lifecycle === ActivityLifecycle.closing) {
+      throw new ConflictException({
+        message: "活动正在关闭，暂不可报名",
+        code: RegistrationErrorCode.ActivityClosing,
+      });
+    }
     if (activity.lifecycle !== ActivityLifecycle.published) {
       throw new ConflictException({
         message: "活动当前不可报名",

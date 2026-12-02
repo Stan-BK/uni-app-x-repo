@@ -684,4 +684,33 @@ describe("WechatPayV3Client.request headers and verify", () => {
       amountCents: null,
     });
   });
+  it.each(["ORDER_NOT_EXIST", "ORDERCLOSED"])(
+    "maps %s from close HTTP error to closed",
+    async (code) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          async () => new Response(JSON.stringify({ code }), { status: 400 }),
+        ),
+      );
+
+      await expect(
+        new WechatPayV3Client(mockConfig()).close("PO-never-created"),
+      ).resolves.toBe("closed");
+    },
+  );
+
+  it("maps ORDERPAID from close HTTP error to paid", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response('{"code":"ORDERPAID"}', { status: 400 }),
+      ),
+    );
+
+    await expect(
+      new WechatPayV3Client(mockConfig()).close("PO-paid"),
+    ).resolves.toBe("paid");
+  });
 });

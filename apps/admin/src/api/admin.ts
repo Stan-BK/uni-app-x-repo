@@ -57,6 +57,8 @@ export type ActivityRow = {
   startAt: string | null;
   endAt: string | null;
   removeReason: string | null;
+  closeTarget?: string | null;
+  pendingRefundCount?: number | null;
   owner: { id: string; nickname: string | null };
 };
 
