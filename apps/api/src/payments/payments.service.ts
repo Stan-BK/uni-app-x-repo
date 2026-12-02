@@ -329,8 +329,9 @@ export class PaymentsService {
     }
 
     if (result === "failed") {
-      await this.prisma.refund.update({
-        where: { id: refundId },
+      // A concurrent caller may already have written succeeded; never downgrade it.
+      await this.prisma.refund.updateMany({
+        where: { id: refundId, status: { not: RefundStatus.succeeded } },
         data: { status: RefundStatus.failed },
       });
     }
@@ -447,10 +448,11 @@ export class PaymentsService {
         payerOpenId: input.payerOpenId,
         expireAt: order.expireAt,
       });
-      const updated = await this.prisma.paymentOrder.update({
-        where: { id: order.id },
-        data: { prepayId },
-      });
+      const updated = await this.savePrepayIdOrRejectClosing(
+        order.id,
+        order.outTradeNo,
+        prepayId,
+      );
       return { status: "pending", order: updated };
     } catch (error) {
       if (!(error instanceof WechatOutTradeNoUsedError)) {
@@ -471,7 +473,11 @@ export class PaymentsService {
 
     const newOutTradeNoValue = newOutTradeNo();
     const rotated = await this.prisma.paymentOrder.updateMany({
-      where: { id: order.id, outTradeNo: staleOutTradeNo },
+      where: {
+        id: order.id,
+        outTradeNo: staleOutTradeNo,
+        status: PaymentOrderStatus.pending,
+      },
       data: { outTradeNo: newOutTradeNoValue, prepayId: null },
     });
     if (rotated.count === 0) {
@@ -499,28 +505,59 @@ export class PaymentsService {
       payerOpenId: input.payerOpenId,
       expireAt: order.expireAt,
     });
-    const updated = await this.prisma.paymentOrder.update({
-      where: { id: order.id },
+    const updated = await this.savePrepayIdOrRejectClosing(
+      order.id,
+      newOutTradeNoValue,
+      prepayId,
+    );
+    return { status: "pending", order: updated };
+  }
+
+  /**
+   * Persist prepayId only while the order is still pending. If the order was
+   * closed meanwhile (activity closing), best-effort close the WeChat order we
+   * just created and refuse to hand out pay params (ADR-0019).
+   */
+  private async savePrepayIdOrRejectClosing(
+    orderId: string,
+    createdOutTradeNo: string,
+    prepayId: string,
+  ): Promise<PaymentOrder> {
+    const written = await this.prisma.paymentOrder.updateMany({
+      where: { id: orderId, status: PaymentOrderStatus.pending },
       data: { prepayId },
     });
-    return { status: "pending", order: updated };
+    if (written.count === 0) {
+      try {
+        await this.wechatPay.close(createdOutTradeNo);
+      } catch {
+        // Best effort: the scanner / expiry will not pay this order anyway.
+      }
+      throw new ConflictException({
+        message: "活动正在关闭，暂不可支付",
+        code: RegistrationErrorCode.ActivityClosing,
+      });
+    }
+    return this.prisma.paymentOrder.findUniqueOrThrow({
+      where: { id: orderId },
+    });
   }
 
   private async closePendingOrder(
     order: PaymentOrderWithRegistration,
     now: Date,
   ): Promise<void> {
-    const query = await this.wechatPay.query(order.outTradeNo);
-    if (query.tradeState === "SUCCESS") {
-      await this.confirmPaidInTransaction(
-        order,
-        query.transactionId ?? `wx-${order.outTradeNo}`,
-        query.amountCents ?? order.amountCents,
-      );
-      return;
-    }
-
     try {
+      const query = await this.wechatPay.query(order.outTradeNo);
+      if (query.tradeState === "SUCCESS") {
+        await this.confirmPaidInTransaction(
+          order,
+          query.transactionId ?? `wx-${order.outTradeNo}`,
+          query.amountCents ?? order.amountCents,
+        );
+        return;
+      }
+
       const closeResult = await this.wechatPay.close(order.outTradeNo);
       if (closeResult === "paid") {
         const afterClose = await this.wechatPay.query(order.outTradeNo);
