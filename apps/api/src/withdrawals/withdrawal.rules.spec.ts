@@ -10,14 +10,19 @@ import {
 } from "./withdrawal.rules";
 
 describe("validateWithdrawAmount", () => {
-  it("rejects below 10 yuan", () => {
-    expect(validateWithdrawAmount(999)).toBe(
+  it("rejects zero and negative amounts", () => {
+    expect(validateWithdrawAmount(0)).toBe(WithdrawalErrorCode.AmountTooSmall);
+    expect(validateWithdrawAmount(-1)).toBe(
       WithdrawalErrorCode.AmountTooSmall,
     );
   });
 
-  it("accepts exactly 10 yuan", () => {
-    expect(validateWithdrawAmount(1000)).toBeNull();
+  it("accepts 1 cent (no business minimum)", () => {
+    expect(validateWithdrawAmount(1)).toBeNull();
+  });
+
+  it("accepts 1 yuan", () => {
+    expect(validateWithdrawAmount(100)).toBeNull();
   });
 
   it("accepts 1999.99 yuan", () => {

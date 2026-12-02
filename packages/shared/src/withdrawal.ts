@@ -15,8 +15,8 @@ export const WITHDRAWAL_STATUS_LABEL: Record<WithdrawalStatusValue, string> = {
   failed: "已退回",
 };
 
-/** 单笔提现下限：10 元（分） */
-export const WITHDRAW_MIN_CENTS = 1000;
+/** 单笔提现下限：1 分（微信转账的技术下限，不设业务下限；ADR-0020 决策 3） */
+export const WITHDRAW_MIN_CENTS = 1;
 /** 单笔提现上限：1999.99 元（分）。低于 2000 元，微信不要求收款人实名（ADR-0020 决策 3） */
 export const WITHDRAW_MAX_CENTS = 199999;
 

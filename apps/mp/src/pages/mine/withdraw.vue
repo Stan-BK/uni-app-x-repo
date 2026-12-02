@@ -133,7 +133,7 @@ const withdrawingDisplay = computed(() =>
 );
 const placeholder = computed(() => {
   const maxYuan = formatYuan(Math.min(availableCents.value, WITHDRAW_MAX_CENTS));
-  return `最低 10 元，最高 ${maxYuan} 元`;
+  return `最高 ${maxYuan} 元`;
 });
 
 function statusLabel(status: string): string {
