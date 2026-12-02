@@ -7,6 +7,7 @@ import { RegistrationsModule } from "../registrations/registrations.module";
 import { SubscribeMessagesModule } from "../subscribe-messages/subscribe-messages.module";
 import { ActivitiesController } from "./activities.controller";
 import { ActivitiesService } from "./activities.service";
+import { ActivityClosingScanner } from "./activity-closing.scanner";
 import { REGISTRATION_CANCEL_HOOK } from "./registration-cancel.hook";
 
 @Module({
@@ -19,6 +20,7 @@ import { REGISTRATION_CANCEL_HOOK } from "./registration-cancel.hook";
   controllers: [ActivitiesController],
   providers: [
     ActivitiesService,
+    ActivityClosingScanner,
     CanPublishGuard,
     {
       provide: REGISTRATION_CANCEL_HOOK,
