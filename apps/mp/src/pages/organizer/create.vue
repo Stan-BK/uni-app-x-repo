@@ -134,7 +134,7 @@
             return-type="string"
             :clear-icon="true"
           />
-          <text class="field-hint">不填则默认为活动开始时间</text>
+          <text class="field-hint">不填则默认为活动结束时间</text>
         </uni-forms-item>
       </view>
 
@@ -482,7 +482,7 @@ const rules = {
         validateFunction: (
           _rule: unknown,
           value: string,
-          data: { startAt?: string },
+          data: { endAt?: string },
           callback: (err?: string) => void,
         ) => {
           if (!value?.trim()) {
@@ -490,9 +490,9 @@ const rules = {
             return;
           }
           const deadline = parseLocalDateTime(value);
-          const start = parseLocalDateTime(data.startAt || "");
-          if (deadline && start && deadline > start) {
-            callback("报名截止不能晚于开始时间");
+          const end = parseLocalDateTime(data.endAt || "");
+          if (deadline && end && deadline > end) {
+            callback("报名截止不能晚于结束时间");
             return;
           }
           callback();
@@ -566,7 +566,7 @@ function buildBody(): UpsertBody {
     endAt: toIsoOrEmpty(form.endAt),
     registrationDeadlineAt:
       toIsoOrEmpty(form.registrationDeadlineAt) ??
-      toIsoOrEmpty(form.startAt),
+      toIsoOrEmpty(form.endAt),
     allowUserCancel: true,
     refundable: form.feeType === "paid" && Boolean(form.refundable),
     capacity: Number(form.capacity) > 0 ? Number(form.capacity) : undefined,
@@ -588,7 +588,7 @@ function fillForm(a: Activity) {
   form.startAt = formatLocalDateTime(a.startAt);
   form.endAt = formatLocalDateTime(a.endAt);
   form.registrationDeadlineAt = formatLocalDateTime(
-    a.registrationDeadlineAt ?? a.startAt,
+    a.registrationDeadlineAt ?? a.endAt,
   );
   form.refundable = Boolean(a.refundable);
   form.capacity = a.capacity ?? 20;

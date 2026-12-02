@@ -61,6 +61,25 @@ describe("computeJobDueAt", () => {
     );
   });
 
+  it("returns null activity_starting when startAt is already past", () => {
+    expect(
+      computeJobDueAt({
+        kind: SubscribeMessageKind.ActivityStarting,
+        now,
+        startAt: new Date(now.getTime() - 60_000),
+      }),
+    ).toBeNull();
+  });
+
+  it("still returns now for registration_confirmed when startAt is past", () => {
+    const due = computeJobDueAt({
+      kind: SubscribeMessageKind.RegistrationConfirmed,
+      now,
+      startAt: new Date(now.getTime() - 60_000),
+    });
+    expect(due!.toISOString()).toBe(now.toISOString());
+  });
+
   it("returns null activity_starting without startAt", () => {
     expect(
       computeJobDueAt({

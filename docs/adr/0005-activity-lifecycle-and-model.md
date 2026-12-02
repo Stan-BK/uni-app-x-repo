@@ -2,7 +2,7 @@
 
 - **状态：** Implemented
 - **日期：** 2026-10-19
-- **修订：** 2026-10-20 起活动归属 `User`（`ownerUserId`），发布权见 [ADR-0011](./0011-default-publish-permission.md)；2026-10-22 明确已发布不可直接改内容，须先退回草稿；2026-12-02 退回草稿 / 取消活动经由中间态 `closing`（退款中）再落最终态，见 [ADR-0019](./0019-activity-closing-state.md)，枚举增为 `draft | published | closing | cancelled | removed | ended`。
+- **修订：** 2026-10-20 起活动归属 `User`（`ownerUserId`），发布权见 [ADR-0011](./0011-default-publish-permission.md)；2026-10-22 明确已发布不可直接改内容，须先退回草稿；2026-12-02 退回草稿 / 取消活动经由中间态 `closing`（退款中）再落最终态，见 [ADR-0019](./0019-activity-closing-state.md)，枚举增为 `draft | published | closing | cancelled | removed | ended`；2026-12-02 报名截止默认等于 `endAt`，且须 `registrationDeadlineAt ≤ endAt`，见 [报名截止对齐结束时间](../superpowers/specs/2026-12-02-registration-deadline-end-time-design.md)。
 - **关联：** roadmap P0-2、PRD AT-ACT（修订）、ADR-0003（登录）、ADR-0011（发布权）、ADR-0004；支付另见未来支付 ADR / backend-ops 阶段 C
 - **设计规格：** [docs/superpowers/specs/2026-10-19-p0-2-activity-domain-design.md](../superpowers/specs/2026-10-19-p0-2-activity-domain-design.md)
 
@@ -31,7 +31,7 @@ P0-2 需落地活动创建、草稿、发布与组织者侧管理。原 PRD 默�
 5. **字段基线**（详见设计规格）：  
    `title`、`coverUrl`、`category`、`description`、`rules`、`startAt`、`endAt`、`place`、`capacity`、`feeType`（`free`|`paid`）、`feeCents`、`feeNote`；可选 `cancelReason` / `removeReason`；结算预留如 `platformFeeBps`（可空，P0 无业务逻辑）。  
    - **报名策略字段（P0-4 增补）：**  
-     - `registrationDeadlineAt`：报名截止时间；发布时必填语义上等同于有值；**默认 = `startAt`**；须 `registrationDeadlineAt ≤ startAt`。  
+     - `registrationDeadlineAt`：报名截止时间；发布时必填语义上等同于有值；**默认 = `endAt`**；须 `registrationDeadlineAt ≤ endAt`。
      - `allowUserCancel`：是否允许用户主动取消报名；默认 `true`。  
      - `refundable`：是否可退款（付费预留）；默认 `false`；**P0 不开放支付/退款流水**，仅存字段与展示。  
    - 首期地点按线下；不做纯线上场次。  

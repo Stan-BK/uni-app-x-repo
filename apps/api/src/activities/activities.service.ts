@@ -86,9 +86,9 @@ export class ActivitiesService {
     if (a.endAt! <= a.startAt!) {
       throw new BadRequestException("结束时间必须晚于开始时间");
     }
-    const deadline = a.registrationDeadlineAt ?? a.startAt!;
-    if (deadline > a.startAt!) {
-      throw new BadRequestException("报名截止时间不能晚于活动开始时间");
+    const deadline = a.registrationDeadlineAt ?? a.endAt!;
+    if (deadline > a.endAt!) {
+      throw new BadRequestException("报名截止时间不能晚于活动结束时间");
     }
     if (a.feeType === FeeType.free && a.feeCents !== 0) {
       throw new BadRequestException("免费活动费用须为 0");
@@ -126,10 +126,10 @@ export class ActivitiesService {
     };
   }
 
-  /** 发布时若未设截止，默认等于 startAt */
+  /** 发布时若未设截止，默认等于 endAt */
   private withDefaultDeadline(activity: Activity): Partial<Activity> {
-    if (activity.registrationDeadlineAt || !activity.startAt) return {};
-    return { registrationDeadlineAt: activity.startAt };
+    if (activity.registrationDeadlineAt || !activity.endAt) return {};
+    return { registrationDeadlineAt: activity.endAt };
   }
 
   /** ADR-0005：published 且 now >= endAt 视为已结束（读时计算） */

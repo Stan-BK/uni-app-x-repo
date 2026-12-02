@@ -110,6 +110,65 @@ describe("ActivitiesService", () => {
     lifecycle: ActivityLifecycle.draft,
   };
 
+  it("publish rejects when registration deadline is after endAt", async () => {
+    prisma.user.findUnique.mockResolvedValue({ canPublish: true });
+    prisma.activity.findFirst.mockResolvedValue({
+      ...publishableDraft,
+      registrationDeadlineAt: new Date("2026-11-02T13:00:00Z"),
+    });
+
+    await expect(service.publish("user-1", "act-1")).rejects.toThrow(
+      "报名截止时间不能晚于活动结束时间",
+    );
+    expect(prisma.activity.update).not.toHaveBeenCalled();
+  });
+
+  it("publish accepts registration deadline equal to endAt", async () => {
+    const deadline = new Date("2026-11-02T12:00:00Z");
+    prisma.user.findUnique.mockResolvedValue({ canPublish: true });
+    prisma.activity.findFirst.mockResolvedValue({
+      ...publishableDraft,
+      registrationDeadlineAt: deadline,
+    });
+    prisma.activity.update.mockResolvedValue({
+      ...publishableDraft,
+      registrationDeadlineAt: deadline,
+      lifecycle: ActivityLifecycle.published,
+    });
+
+    await service.publish("user-1", "act-1");
+
+    expect(prisma.activity.update).toHaveBeenCalledWith({
+      where: { id: "act-1" },
+      data: expect.objectContaining({
+        lifecycle: ActivityLifecycle.published,
+      }),
+    });
+    expect(
+      prisma.activity.update.mock.calls[0]?.[0].data.registrationDeadlineAt,
+    ).toBeUndefined();
+  });
+
+  it("publish stores endAt when registration deadline is null", async () => {
+    prisma.user.findUnique.mockResolvedValue({ canPublish: true });
+    prisma.activity.findFirst.mockResolvedValue(publishableDraft);
+    prisma.activity.update.mockResolvedValue({
+      ...publishableDraft,
+      registrationDeadlineAt: publishableDraft.endAt,
+      lifecycle: ActivityLifecycle.published,
+    });
+
+    await service.publish("user-1", "act-1");
+
+    expect(prisma.activity.update).toHaveBeenCalledWith({
+      where: { id: "act-1" },
+      data: expect.objectContaining({
+        registrationDeadlineAt: publishableDraft.endAt,
+        lifecycle: ActivityLifecycle.published,
+      }),
+    });
+  });
+
   it("publish logs activity.publish", async () => {
     prisma.user.findUnique.mockResolvedValue({ canPublish: true });
     prisma.activity.findFirst.mockResolvedValue(publishableDraft);

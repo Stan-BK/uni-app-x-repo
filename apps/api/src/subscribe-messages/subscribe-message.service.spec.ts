@@ -20,6 +20,7 @@ function makeJob(
     registrationStatus?: RegistrationStatus;
     lifecycle?: ActivityLifecycle;
     endAt?: Date | null;
+    startAt?: Date | null;
   } = {},
 ) {
   const openId = overrides.openId === undefined ? "oid-1" : overrides.openId;
@@ -38,7 +39,10 @@ function makeJob(
       activity: {
         id: "act-1",
         title: "周末羽毛球",
-        startAt: new Date("2030-06-02T12:00:00.000Z"),
+        startAt:
+          overrides.startAt === undefined
+            ? new Date("2030-06-02T12:00:00.000Z")
+            : overrides.startAt,
         endAt: overrides.endAt === undefined ? null : overrides.endAt,
         place: "体育馆",
         lifecycle: overrides.lifecycle ?? ActivityLifecycle.published,
@@ -150,6 +154,35 @@ describe("SubscribeMessageService", () => {
       });
     },
   );
+
+  it("cancels activity_starting without sending when activity already started", async () => {
+    seed([
+      makeJob({
+        kind: SubscribeMessageKind.ActivityStarting,
+        startAt: new Date("2030-06-01T11:00:00.000Z"),
+        endAt: new Date("2030-06-01T14:00:00.000Z"),
+      }),
+    ]);
+    await service.scan(now);
+    expect(weixin.sent).toHaveLength(0);
+    expect(lastUpdateData()).toMatchObject({
+      status: SubscribeMessageJobStatus.cancelled,
+    });
+  });
+
+  it("still sends registration_confirmed after activity started", async () => {
+    seed([
+      makeJob({
+        startAt: new Date("2030-06-01T11:00:00.000Z"),
+        endAt: new Date("2030-06-01T14:00:00.000Z"),
+      }),
+    ]);
+    await service.scan(now);
+    expect(weixin.sent).toHaveLength(1);
+    expect(lastUpdateData()).toMatchObject({
+      status: SubscribeMessageJobStatus.sent,
+    });
+  });
 
   it("cancels when registration not confirmed", async () => {
     seed([makeJob({ registrationStatus: RegistrationStatus.cancelled })]);

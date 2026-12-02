@@ -48,7 +48,7 @@ export function computeDisplayStatus(
 ): DisplayStatus {
   if (endAt && now >= endAt) return ActivityDisplayStatus.Ended;
   if (confirmedCount >= capacity) return ActivityDisplayStatus.Full;
-  const deadline = registrationDeadlineAt ?? startAt;
+  const deadline = registrationDeadlineAt ?? endAt;
   if (deadline && now >= deadline) return ActivityDisplayStatus.Closed;
   return ActivityDisplayStatus.Open;
 }
@@ -74,7 +74,7 @@ export function toPublicDto(
     startAt: row.startAt?.toISOString() ?? null,
     endAt: row.endAt?.toISOString() ?? null,
     registrationDeadlineAt:
-      (row.registrationDeadlineAt ?? row.startAt)?.toISOString() ?? null,
+      (row.registrationDeadlineAt ?? row.endAt)?.toISOString() ?? null,
     allowUserCancel: row.allowUserCancel,
     refundable: row.refundable,
     place: row.place,
