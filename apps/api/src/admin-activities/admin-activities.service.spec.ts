@@ -14,11 +14,13 @@ describe("AdminActivitiesService", () => {
       update: vi.fn(),
       findMany: vi.fn(),
     },
+    paymentOrder: { findMany: vi.fn() },
     $transaction: vi.fn(),
   };
   const cancelHook = {
     cancelAllForActivity: vi.fn(),
     closeActivity: vi.fn(),
+    tryCloseActivity: vi.fn(),
   };
 
   beforeEach(async () => {
@@ -65,5 +67,50 @@ describe("AdminActivitiesService", () => {
     await expect(
       service.remove("act-1", "admin-1", { reason: "x" }),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it("list returns null pendingRefundCount when no activity is closing", async () => {
+    prisma.activity.findMany.mockResolvedValue([
+      { id: "a1", lifecycle: ActivityLifecycle.published },
+    ]);
+
+    const rows = await service.list();
+
+    expect(rows).toEqual([
+      { id: "a1", lifecycle: ActivityLifecycle.published, pendingRefundCount: null },
+    ]);
+    expect(prisma.paymentOrder.findMany).not.toHaveBeenCalled();
+  });
+
+  it("list counts unfinished orders per closing activity", async () => {
+    prisma.activity.findMany.mockResolvedValue([
+      { id: "a1", lifecycle: ActivityLifecycle.closing },
+      { id: "a2", lifecycle: ActivityLifecycle.closing },
+      { id: "a3", lifecycle: ActivityLifecycle.published },
+    ]);
+    prisma.paymentOrder.findMany.mockResolvedValue([
+      { registration: { activityId: "a1" } },
+      { registration: { activityId: "a1" } },
+    ]);
+
+    const rows = await service.list();
+
+    expect(prisma.paymentOrder.findMany).toHaveBeenCalledWith({
+      where: {
+        registration: { activityId: { in: ["a1", "a2"] } },
+        OR: [
+          { status: "pending" },
+          {
+            status: "paid",
+            OR: [
+              { refund: null },
+              { refund: { status: { not: "succeeded" } } },
+            ],
+          },
+        ],
+      },
+      select: { registration: { select: { activityId: true } } },
+    });
+    expect(rows.map((row) => row.pendingRefundCount)).toEqual([2, 0, null]);
   });
 });

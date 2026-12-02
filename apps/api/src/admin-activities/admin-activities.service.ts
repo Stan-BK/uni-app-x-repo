@@ -9,6 +9,7 @@ import {
   REGISTRATION_CANCEL_HOOK,
   type RegistrationCancelHook,
 } from "../activities/registration-cancel.hook";
+import { unfinishedCloseOrders } from "../payments/unfinished-close-orders";
 import { PrismaService } from "../prisma/prisma.service";
 import type { RemoveActivityDto } from "./dto/remove-activity.dto";
 
@@ -20,13 +21,39 @@ export class AdminActivitiesService {
     private readonly registrationCancel: RegistrationCancelHook,
   ) {}
 
-  list(lifecycle?: ActivityLifecycle) {
-    return this.prisma.activity.findMany({
+  async list(lifecycle?: ActivityLifecycle) {
+    const rows = await this.prisma.activity.findMany({
       where: lifecycle ? { lifecycle } : undefined,
       orderBy: { updatedAt: "desc" },
       take: 100,
       include: { owner: { select: { id: true, nickname: true } } },
     });
+
+    const closingIds = rows
+      .filter((row) => row.lifecycle === ActivityLifecycle.closing)
+      .map((row) => row.id);
+    const unfinishedByActivity = new Map<string, number>();
+    if (closingIds.length > 0) {
+      const orders = await this.prisma.paymentOrder.findMany({
+        where: unfinishedCloseOrders({ in: closingIds }),
+        select: { registration: { select: { activityId: true } } },
+      });
+      for (const order of orders) {
+        const activityId = order.registration.activityId;
+        unfinishedByActivity.set(
+          activityId,
+          (unfinishedByActivity.get(activityId) ?? 0) + 1,
+        );
+      }
+    }
+
+    return rows.map((row) => ({
+      ...row,
+      pendingRefundCount:
+        row.lifecycle === ActivityLifecycle.closing
+          ? (unfinishedByActivity.get(row.id) ?? 0)
+          : null,
+    }));
   }
 
   async remove(
