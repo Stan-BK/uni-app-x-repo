@@ -5,8 +5,13 @@ import {
   randomBytes,
 } from "node:crypto";
 import { UnauthorizedException } from "@nestjs/common";
-import { describe, expect, it } from "vitest";
-import { parseWechatTransferNotification } from "./wechat-transfer.client";
+import type { ConfigService } from "@nestjs/config";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  isWechatTransferConfigured,
+  parseWechatTransferNotification,
+  WechatTransferV3Client,
+} from "./wechat-transfer.client";
 
 const API_V3_KEY = "0123456789abcdef0123456789abcdef"; // 32 bytes
 
@@ -112,5 +117,89 @@ describe("parseWechatTransferNotification", () => {
     expect(() =>
       parseWechatTransferNotification(headers, body, config),
     ).toThrow(UnauthorizedException);
+  });
+});
+
+describe("WechatTransferV3Client.createBill", () => {
+  const configMap: Record<string, string> = {
+    WECHAT_PAY_MCH_ID: "1900000001",
+    WECHAT_PAY_APP_ID: "wx_app_id",
+    WECHAT_PAY_MCH_SERIAL: "MCH_SERIAL",
+    WECHAT_PAY_PRIVATE_KEY: privateKey,
+    WECHAT_PAY_API_V3_KEY: API_V3_KEY,
+    WECHAT_PAY_PUBLIC_KEY: publicKey,
+    WECHAT_PAY_PUBLIC_KEY_ID: "PUB_KEY_ID_TEST",
+    WECHAT_TRANSFER_SCENE_ID: "1005",
+    WECHAT_TRANSFER_NOTIFY_URL: "https://example.com/notify",
+    WECHAT_TRANSFER_REPORT_INFO_TYPE: "岗位类型",
+    WECHAT_TRANSFER_REPORT_INFO_CONTENT: "活动组织者",
+  };
+  const fakeConfig = {
+    get: (key: string) => configMap[key],
+  } as unknown as ConfigService;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("sends transfer_scene_report_infos from config and a timeout signal", async () => {
+    const responseBody = JSON.stringify({
+      transfer_bill_no: "tb1",
+      state: "WAIT_USER_CONFIRM",
+      package_info: "pkg",
+    });
+    const ts = String(Math.floor(Date.now() / 1000));
+    const nonce = randomBytes(6).toString("hex");
+    const signature = createSign("RSA-SHA256")
+      .update(`${ts}\n${nonce}\n${responseBody}\n`)
+      .sign(privateKey, "base64");
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(responseBody, {
+        status: 200,
+        headers: {
+          "wechatpay-serial": "PUB_KEY_ID_TEST",
+          "wechatpay-timestamp": ts,
+          "wechatpay-nonce": nonce,
+          "wechatpay-signature": signature,
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await new WechatTransferV3Client(fakeConfig).createBill({
+      outBillNo: "WDabc",
+      openid: "openid1",
+      amountCents: 1000,
+      remark: "提现",
+    });
+
+    expect(result).toEqual({
+      transferBillNo: "tb1",
+      state: "WAIT_USER_CONFIRM",
+      packageInfo: "pkg",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const init = fetchMock.mock.calls[0]![1] as RequestInit;
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      out_bill_no: "WDabc",
+      transfer_scene_id: "1005",
+      transfer_scene_report_infos: [
+        { info_type: "岗位类型", info_content: "活动组织者" },
+      ],
+    });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("requires report info keys to be configured", () => {
+    expect(isWechatTransferConfigured(fakeConfig)).toBe(true);
+    for (const key of [
+      "WECHAT_TRANSFER_REPORT_INFO_TYPE",
+      "WECHAT_TRANSFER_REPORT_INFO_CONTENT",
+    ]) {
+      const partial = {
+        get: (k: string) => (k === key ? undefined : configMap[k]),
+      } as unknown as ConfigService;
+      expect(isWechatTransferConfigured(partial)).toBe(false);
+    }
   });
 });
