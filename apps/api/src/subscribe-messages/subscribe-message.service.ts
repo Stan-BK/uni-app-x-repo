@@ -94,7 +94,10 @@ export class SubscribeMessageService {
     const stale =
       registration.status !== RegistrationStatus.confirmed ||
       activity.lifecycle !== ActivityLifecycle.published ||
-      (activity.endAt != null && now >= activity.endAt);
+      (activity.endAt != null && now >= activity.endAt) ||
+      (job.kind === SubscribeMessageKind.ActivityStarting &&
+        activity.startAt != null &&
+        now >= activity.startAt);
     if (stale) {
       await this.mark(job.id, { status: SubscribeMessageJobStatus.cancelled });
       return;
