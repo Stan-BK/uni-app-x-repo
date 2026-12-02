@@ -22,6 +22,10 @@
       </view>
     </view>
 
+    <view class="withdraw-entry">
+      <button class="ed-btn" hover-class="none" @click="goWithdraw">提现</button>
+    </view>
+
     <view class="tabs">
       <text
         class="tab"
@@ -241,6 +245,10 @@ function selectTab(tab: WalletTab) {
   ensureTabLoaded(tab);
 }
 
+function goWithdraw() {
+  uni.navigateTo({ url: "/pages/mine/withdraw" });
+}
+
 function goActivity(activityId: string | null | undefined) {
   if (!activityId) return;
   uni.navigateTo({
@@ -307,6 +315,10 @@ onLoad((query) => {
   font-size: 32rpx;
   font-weight: 700;
   color: $ed-color-brand;
+}
+
+.withdraw-entry {
+  margin-top: 16rpx;
 }
 
 .tabs {

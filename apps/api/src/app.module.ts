@@ -6,6 +6,7 @@ import { AdminAuditLogsModule } from "./admin-audit-logs/admin-audit-logs.module
 import { AdminAuthModule } from "./admin-auth/admin-auth.module";
 import { AdminCommunityModule } from "./admin-community/admin-community.module";
 import { AdminUsersModule } from "./admin-users/admin-users.module";
+import { AdminWithdrawalsModule } from "./admin-withdrawals/admin-withdrawals.module";
 import { AuthModule } from "./auth/auth.module";
 import { CommunityModule } from "./community/community.module";
 import { HealthModule } from "./health/health.module";
@@ -16,6 +17,7 @@ import { PublicActivitiesModule } from "./public-activities/public-activities.mo
 import { RegistrationsModule } from "./registrations/registrations.module";
 import { SubscribeMessagesModule } from "./subscribe-messages/subscribe-messages.module";
 import { UploadsModule } from "./uploads/uploads.module";
+import { WithdrawalsModule } from "./withdrawals/withdrawals.module";
 
 @Module({
   imports: [
@@ -27,6 +29,7 @@ import { UploadsModule } from "./uploads/uploads.module";
     PublicActivitiesModule,
     PaymentsModule,
     SettlementModule,
+    WithdrawalsModule,
     RegistrationsModule,
     SubscribeMessagesModule,
     UploadsModule,
@@ -36,6 +39,7 @@ import { UploadsModule } from "./uploads/uploads.module";
     AdminActivitiesModule,
     AdminAuditLogsModule,
     AdminCommunityModule,
+    AdminWithdrawalsModule,
   ],
 })
 export class AppModule {}

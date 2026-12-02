@@ -1,0 +1,459 @@
+<template>
+  <view class="page page-l2">
+    <view class="summary card">
+      <view class="summary-main">
+        <text class="summary-label">可用余额</text>
+        <view class="summary-amount">
+          <text class="summary-currency">¥</text>
+          <text class="summary-figure">{{ availableDisplay }}</text>
+        </view>
+      </view>
+      <view class="summary-side">
+        <text class="summary-label">提现中</text>
+        <text class="summary-withdrawing">¥{{ withdrawingDisplay }}</text>
+      </view>
+    </view>
+
+    <view class="form card">
+      <text class="form-title">提现金额（元）</text>
+      <view class="amount-row">
+        <text class="amount-currency">¥</text>
+        <input
+          class="amount-input"
+          type="digit"
+          :value="amountInput"
+          :placeholder="placeholder"
+          placeholder-class="placeholder"
+          maxlength="10"
+          @input="onAmountInput"
+        />
+      </view>
+      <text class="hint">
+        提现到微信零钱，单笔 10 ～ 1999.99 元，发起后需在微信确认收款页确认。
+      </text>
+      <button
+        class="ed-btn"
+        hover-class="none"
+        :disabled="submitting"
+        @click="submit"
+      >
+        {{ submitting ? "提交中…" : "提现" }}
+      </button>
+    </view>
+
+    <text class="section-title">提现记录</text>
+    <view v-if="loading && !loaded" class="state">加载中…</view>
+    <view v-else-if="loadError && !loaded" class="state empty">
+      <text class="empty-title">{{ loadError }}</text>
+      <button class="ed-btn" hover-class="none" @click="load">重试</button>
+    </view>
+    <view v-else-if="!rows.length" class="state empty">
+      <text class="empty-title">暂无提现记录</text>
+    </view>
+    <view v-else class="list">
+      <view v-for="item in rows" :key="item.id" class="row card">
+        <view class="row-top">
+          <text class="row-amount">¥{{ formatYuan(item.amountCents) }}</text>
+          <text class="row-status" :class="'status-' + item.status">
+            {{ statusLabel(item.status) }}
+          </text>
+        </view>
+        <text class="row-meta">{{ formatTime(item.createdAt) }}</text>
+        <text v-if="item.failReason" class="row-meta reason">
+          退回原因：{{ item.failReason }}
+        </text>
+        <button
+          v-if="item.canConfirm"
+          class="ed-btn confirm-btn"
+          hover-class="none"
+          :disabled="confirmingId === item.id"
+          @click="confirmReceipt(item.id)"
+        >
+          去确认收款
+        </button>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import { onShow } from "@dcloudio/uni-app";
+import {
+  WITHDRAW_MAX_CENTS,
+  WITHDRAWAL_STATUS_LABEL,
+  WithdrawalStatusCode,
+  type WithdrawalItem,
+} from "@activity/shared";
+import { getWallet } from "@/api/wallet";
+import {
+  createWithdrawal,
+  getWithdrawal,
+  listWithdrawals,
+} from "@/api/withdrawals";
+import {
+  launchMerchantTransfer,
+  type MerchantTransferOutcome,
+} from "@/utils/merchant-transfer";
+import { ApiError } from "@/utils/request";
+import { uuidV4 } from "@/utils/uuid";
+import {
+  formatYuan,
+  parseYuanToCents,
+  validateAmountCents,
+  withdrawalErrorText,
+} from "@/utils/withdrawal";
+
+/** 列表只保留展示字段；微信 package 不落入页面状态，仅在拉起确认页时临时使用 */
+type WithdrawalRow = Omit<WithdrawalItem, "package"> & { canConfirm: boolean };
+
+const availableCents = ref(0);
+const withdrawingCents = ref(0);
+const walletLoaded = ref(false);
+const rows = ref<WithdrawalRow[]>([]);
+const loading = ref(false);
+const loaded = ref(false);
+const loadError = ref("");
+const amountInput = ref("");
+const submitting = ref(false);
+const confirmingId = ref("");
+
+/**
+ * 同一次用户尝试的幂等键：请求结果未知（网络失败）时，同金额重试复用同一个 requestId，
+ * 服务端按 (userId, requestId) 去重，不会重复扣款。拿到服务端明确响应后清空。
+ */
+let pendingAttempt: { cents: number; requestId: string } | null = null;
+let loadGen = 0;
+
+const availableDisplay = computed(() =>
+  walletLoaded.value ? formatYuan(availableCents.value) : "--",
+);
+const withdrawingDisplay = computed(() =>
+  walletLoaded.value ? formatYuan(withdrawingCents.value) : "--",
+);
+const placeholder = computed(() => {
+  const maxYuan = formatYuan(Math.min(availableCents.value, WITHDRAW_MAX_CENTS));
+  return `最低 10 元，最高 ${maxYuan} 元`;
+});
+
+function statusLabel(status: string): string {
+  return (
+    WITHDRAWAL_STATUS_LABEL[status as keyof typeof WITHDRAWAL_STATUS_LABEL] ??
+    status
+  );
+}
+
+function formatTime(iso?: string | null) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString();
+}
+
+function toRow(item: WithdrawalItem): WithdrawalRow {
+  const { package: pkg, ...rest } = item;
+  return {
+    ...rest,
+    canConfirm: item.status === WithdrawalStatusCode.Transferring && pkg !== null,
+  };
+}
+
+function onAmountInput(e: Event) {
+  amountInput.value =
+    (e as unknown as { detail?: { value?: string } }).detail?.value ?? "";
+}
+
+async function load() {
+  loadGen += 1;
+  const gen = loadGen;
+  loading.value = true;
+  loadError.value = "";
+  try {
+    const [wallet, list] = await Promise.all([getWallet(), listWithdrawals()]);
+    if (gen !== loadGen) return;
+    availableCents.value = wallet.availableCents;
+    withdrawingCents.value = wallet.withdrawingCents;
+    walletLoaded.value = true;
+    rows.value = (list.items ?? []).map(toRow);
+    loaded.value = true;
+  } catch (e) {
+    if (gen !== loadGen) return;
+    loadError.value = withdrawalErrorText(e, "加载失败");
+  } finally {
+    if (gen === loadGen) loading.value = false;
+  }
+}
+
+function toastForTransfer(outcome: MerchantTransferOutcome) {
+  switch (outcome) {
+    case "success":
+      uni.showToast({ title: "已确认，等待到账", icon: "none" });
+      break;
+    case "cancel":
+      uni.showToast({ title: "未确认收款，可在记录中继续", icon: "none" });
+      break;
+    case "unsupported":
+      uni.showToast({ title: "当前微信版本不支持，请升级后重试", icon: "none" });
+      break;
+    case "fail":
+      uni.showToast({ title: "拉起确认收款失败，可在记录中重试", icon: "none" });
+      break;
+  }
+}
+
+async function submit() {
+  if (submitting.value) return;
+  const cents = parseYuanToCents(amountInput.value);
+  const hint = validateAmountCents(cents, availableCents.value);
+  if (hint || cents === null) {
+    uni.showToast({ title: hint ?? "请输入正确的金额", icon: "none" });
+    return;
+  }
+  if (!pendingAttempt || pendingAttempt.cents !== cents) {
+    pendingAttempt = { cents, requestId: uuidV4() };
+  }
+  const attempt = pendingAttempt;
+  submitting.value = true;
+  try {
+    const item = await createWithdrawal({
+      amountCents: cents,
+      requestId: attempt.requestId,
+    });
+    pendingAttempt = null;
+    amountInput.value = "";
+    if (item.status === WithdrawalStatusCode.Transferring && item.package) {
+      toastForTransfer(await launchMerchantTransfer(item.package));
+    } else if (item.status === WithdrawalStatusCode.Creating) {
+      uni.showToast({ title: "提现处理中，请稍后在记录中查看", icon: "none" });
+    }
+    await load();
+  } catch (err) {
+    if (err instanceof ApiError) {
+      // 服务端已明确拒绝，下次是新的尝试
+      pendingAttempt = null;
+      uni.showToast({ title: withdrawalErrorText(err), icon: "none" });
+    } else {
+      // 网络类失败：结果未知，保留 requestId，再次提交走幂等
+      uni.showToast({
+        title: "网络异常，请稍后再次提交（不会重复扣款）",
+        icon: "none",
+      });
+    }
+  } finally {
+    submitting.value = false;
+  }
+}
+
+/** 待确认记录：取最新详情，仅当仍有 package 时重新拉起确认页 */
+async function confirmReceipt(id: string) {
+  if (confirmingId.value) return;
+  confirmingId.value = id;
+  try {
+    const fresh = await getWithdrawal(id);
+    if (fresh.status === WithdrawalStatusCode.Transferring && fresh.package) {
+      toastForTransfer(await launchMerchantTransfer(fresh.package));
+    } else {
+      uni.showToast({ title: "当前无需确认", icon: "none" });
+    }
+    await load();
+  } catch (err) {
+    uni.showToast({ title: withdrawalErrorText(err, "操作失败"), icon: "none" });
+  } finally {
+    confirmingId.value = "";
+  }
+}
+
+onShow(() => {
+  void load();
+});
+</script>
+
+<style scoped lang="scss">
+.card {
+  background: $ed-color-surface;
+  border-radius: $ed-radius-card;
+  border: 1rpx solid $ed-color-border;
+}
+
+.summary {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-top: 16rpx;
+  padding: $ed-space-card;
+}
+
+.summary-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.summary-label {
+  display: block;
+  font-size: 22rpx;
+  color: $ed-color-text-secondary;
+}
+
+.summary-amount {
+  display: flex;
+  align-items: baseline;
+  margin-top: 8rpx;
+  color: $ed-color-text;
+}
+
+.summary-currency {
+  margin-right: 4rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.summary-figure {
+  font-size: 56rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.summary-side {
+  text-align: right;
+  flex-shrink: 0;
+  padding-left: 24rpx;
+}
+
+.summary-withdrawing {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: $ed-color-brand;
+}
+
+.form {
+  margin-top: 16rpx;
+  padding: $ed-space-card;
+}
+
+.form-title {
+  display: block;
+  font-size: 26rpx;
+  color: $ed-color-text-muted;
+}
+
+.amount-row {
+  display: flex;
+  align-items: center;
+  margin: 16rpx 0 8rpx;
+}
+
+.amount-currency {
+  margin-right: 8rpx;
+  font-size: 40rpx;
+  font-weight: 700;
+  color: $ed-color-text;
+}
+
+.amount-input {
+  flex: 1;
+  min-width: 0;
+  height: 80rpx;
+  font-size: 44rpx;
+  font-weight: 700;
+  color: $ed-color-text;
+}
+
+.placeholder {
+  font-size: 26rpx;
+  font-weight: 400;
+  color: $ed-color-text-secondary;
+}
+
+.hint {
+  display: block;
+  padding: 4rpx 0 24rpx;
+  font-size: 22rpx;
+  color: $ed-color-text-secondary;
+  line-height: 1.5;
+}
+
+.section-title {
+  display: block;
+  margin: 32rpx 0 8rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+  color: $ed-color-text;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  margin-top: 16rpx;
+}
+
+.row {
+  padding: $ed-space-card;
+}
+
+.row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.row-amount {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: $ed-color-text;
+}
+
+.row-status {
+  font-size: 24rpx;
+  color: $ed-color-text-secondary;
+}
+
+.row-status.status-transferring,
+.row-status.status-creating {
+  color: $ed-color-brand;
+}
+
+.row-status.status-succeeded {
+  color: $ed-color-brand-strong;
+}
+
+.row-meta {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: $ed-color-text-secondary;
+}
+
+.confirm-btn {
+  margin: 20rpx 0 0;
+  height: 72rpx;
+  line-height: 72rpx;
+}
+
+.state {
+  padding: 80rpx 0;
+  text-align: center;
+  color: $ed-color-text-muted;
+  font-size: 28rpx;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.empty-title {
+  font-size: 32rpx;
+  color: $ed-color-text;
+  font-weight: 700;
+  margin-bottom: 24rpx;
+}
+
+.empty .ed-btn {
+  width: auto;
+  margin: 0;
+}
+</style>

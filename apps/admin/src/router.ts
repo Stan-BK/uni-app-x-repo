@@ -37,6 +37,12 @@ export const router = createRouter({
           meta: { title: "社区动态" },
         },
         {
+          path: "withdrawals",
+          name: "withdrawals",
+          component: () => import("./views/Withdrawals.vue"),
+          meta: { title: "提现记录" },
+        },
+        {
           path: "audit-logs",
           name: "audit-logs",
           component: () => import("./views/AuditLogs.vue"),

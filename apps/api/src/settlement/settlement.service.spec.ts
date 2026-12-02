@@ -8,6 +8,7 @@ import {
   RefundReason,
   RefundStatus,
   RegistrationStatus,
+  WithdrawalStatus,
 } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import {
@@ -69,14 +70,25 @@ describeDb("SettlementService", () => {
   });
 
   afterAll(async () => {
+    await cleanup();
     await prisma.$disconnect();
   });
 
   beforeEach(async () => {
+    await cleanup();
+  });
+
+  async function cleanup() {
     await prisma.ledgerEntry.deleteMany({
       where: {
-        idempotencyKey: { startsWith: "settlement:" },
+        OR: [
+          { idempotencyKey: { startsWith: "settlement:" } },
+          { account: { userId: { in: createdUserIds } } },
+        ],
       },
+    });
+    await prisma.withdrawal.deleteMany({
+      where: { userId: { in: createdUserIds } },
     });
     await prisma.activitySettlement.deleteMany({
       where: { activityId: { in: createdActivityIds } },
@@ -111,7 +123,7 @@ describeDb("SettlementService", () => {
       });
       createdUserIds.length = 0;
     }
-  });
+  }
 
   async function createOwner() {
     const user = await prisma.user.create({
@@ -425,7 +437,11 @@ describeDb("SettlementService", () => {
       await createPaidOrder(activity.id, guest.id, 500);
 
       const wallet = await settlementService.getWallet(owner.id);
-      expect(wallet).toEqual({ availableCents: 0, pendingCents: 450 });
+      expect(wallet).toEqual({
+        availableCents: 0,
+        pendingCents: 450,
+        withdrawingCents: 0,
+      });
     });
 
     it("returns stored availableCents when a wallet exists", async () => {
@@ -492,14 +508,49 @@ describeDb("SettlementService", () => {
       expect(pending.items.map((i) => i.activityId)).toEqual([published.id]);
     });
 
-    it("returns only availableCents and pendingCents", async () => {
+    it("returns only availableCents, pendingCents and withdrawingCents", async () => {
       const owner = await createOwner();
 
       const wallet = await settlementService.getWallet(owner.id);
       expect(Object.keys(wallet).sort()).toEqual([
         "availableCents",
         "pendingCents",
+        "withdrawingCents",
       ]);
+    });
+
+    it("returns withdrawingCents 0 when user has no withdrawals", async () => {
+      const owner = await createOwner();
+
+      const wallet = await settlementService.getWallet(owner.id);
+      expect(wallet.withdrawingCents).toBe(0);
+    });
+
+    it("sums only creating/transferring withdrawals of the user into withdrawingCents", async () => {
+      const owner = await createOwner();
+      const other = await createOwner();
+      const mk = (
+        userId: string,
+        status: WithdrawalStatus,
+        amountCents: number,
+      ) =>
+        prisma.withdrawal.create({
+          data: {
+            userId,
+            requestId: `req-${randomBytes(8).toString("hex")}`,
+            outBillNo: `WD${randomBytes(12).toString("hex")}`,
+            amountCents,
+            status,
+          },
+        });
+      await mk(owner.id, WithdrawalStatus.creating, 100);
+      await mk(owner.id, WithdrawalStatus.transferring, 250);
+      await mk(owner.id, WithdrawalStatus.succeeded, 1000);
+      await mk(owner.id, WithdrawalStatus.failed, 2000);
+      await mk(other.id, WithdrawalStatus.transferring, 4000);
+
+      const wallet = await settlementService.getWallet(owner.id);
+      expect(wallet.withdrawingCents).toBe(350);
     });
   });
 
@@ -529,6 +580,54 @@ describeDb("SettlementService", () => {
         title: "周末徒步",
       });
       expect(result.items[0].createdAt).toBeTruthy();
+    });
+
+    it("uses shared labels as title for withdrawal ledger rows", async () => {
+      const owner = await createOwner();
+      const account = await prisma.walletAccount.create({
+        data: { userId: owner.id, availableCents: 100 },
+      });
+      const withdrawal = await prisma.withdrawal.create({
+        data: {
+          userId: owner.id,
+          requestId: `req-${randomBytes(8).toString("hex")}`,
+          outBillNo: `WD${randomBytes(12).toString("hex")}`,
+          amountCents: 300,
+          status: WithdrawalStatus.failed,
+        },
+      });
+      await prisma.ledgerEntry.create({
+        data: {
+          accountId: account.id,
+          type: LedgerEntryType.withdrawal_debit,
+          availableDeltaCents: -300,
+          availableAfterCents: 0,
+          idempotencyKey: `withdrawal:debit:${withdrawal.id}`,
+          refType: "withdrawal",
+          refId: withdrawal.id,
+          createdAt: new Date("2030-07-01T10:00:00.000Z"),
+        },
+      });
+      await prisma.ledgerEntry.create({
+        data: {
+          accountId: account.id,
+          type: LedgerEntryType.withdrawal_refund,
+          availableDeltaCents: 300,
+          availableAfterCents: 300,
+          idempotencyKey: `withdrawal:refund:${withdrawal.id}`,
+          refType: "withdrawal",
+          refId: withdrawal.id,
+          createdAt: new Date("2030-07-01T11:00:00.000Z"),
+        },
+      });
+
+      const result = await settlementService.listLedger(owner.id, {});
+      expect(
+        result.items.map((i) => [i.type, i.title, i.activityId]),
+      ).toEqual([
+        [LedgerEntryType.withdrawal_refund, "提现退回", null],
+        [LedgerEntryType.withdrawal_debit, "提现", null],
+      ]);
     });
 
     it("uses placeholder title when activity is missing", async () => {
