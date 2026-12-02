@@ -100,6 +100,20 @@ export class RegistrationsService {
     const { activityId } = input;
     const now = new Date();
 
+    // Light pre-check (ADR-0019): reconcile below runs before the activity
+    // lock and would otherwise bypass ACTIVITY_CLOSING. Missing activity is
+    // left to the locked path (404).
+    const lifecycleRow = await this.prisma.activity.findUnique({
+      where: { id: activityId },
+      select: { lifecycle: true },
+    });
+    if (lifecycleRow?.lifecycle === ActivityLifecycle.closing) {
+      throw new ConflictException({
+        message: "活动正在关闭，暂不可报名",
+        code: RegistrationErrorCode.ActivityClosing,
+      });
+    }
+
     const confirmedAfterClose =
       await this.reconcileExpiredPendingPayment(userId, activityId, now);
     if (confirmedAfterClose) {
@@ -316,6 +330,13 @@ export class RegistrationsService {
       throw new ConflictException({
         message: "已签到，无法取消报名",
         code: CheckInErrorCode.CancelNotAllowed,
+      });
+    }
+
+    if (row.activity.lifecycle === ActivityLifecycle.closing) {
+      throw new ConflictException({
+        message: "活动正在关闭，暂不可取消",
+        code: RegistrationErrorCode.NotCancellable,
       });
     }
 

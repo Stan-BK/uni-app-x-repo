@@ -158,6 +158,8 @@ export class SettlementService {
         ownerUserId: userId,
         feeType: FeeType.paid,
         settlement: { is: null },
+        // ADR-0019: refunds still in flight; not yet a stable pending amount.
+        lifecycle: { notIn: [ActivityLifecycle.closing] },
       },
       select: {
         id: true,

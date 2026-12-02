@@ -77,6 +77,8 @@ describe("RegistrationsService", () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    prisma.activity.findUnique.mockReset();
+    prisma.activity.findUnique.mockResolvedValue(null);
     prisma.paymentOrder.findMany.mockResolvedValue([]);
     const mod = await Test.createTestingModule({
       providers: [
@@ -420,6 +422,43 @@ describe("RegistrationsService", () => {
 
     expect(tx.user.update).not.toHaveBeenCalled();
     expect(dto.alreadyRegistered).toBe(true);
+  });
+
+  it("create rejects with ACTIVITY_CLOSING before reconciling expired pending payment", async () => {
+    prisma.activity.findUnique.mockResolvedValue({
+      lifecycle: ActivityLifecycle.closing,
+    });
+    prisma.registration.findUnique.mockResolvedValue({
+      id: "r-stuck",
+      activityId: "act1",
+      userId: "u1",
+      status: RegistrationStatus.pending_payment,
+    });
+    prisma.paymentOrder.findFirst.mockResolvedValue({
+      id: "po-stuck",
+      expireAt: new Date(Date.now() - 60_000),
+      status: PaymentOrderStatus.pending,
+    });
+
+    await expect(
+      service.create("u1", {
+        activityId: "act1",
+        name: "张三",
+        phone: "13800138000",
+      }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: RegistrationErrorCode.ActivityClosing,
+      }),
+    });
+
+    expect(prisma.activity.findUnique).toHaveBeenCalledWith({
+      where: { id: "act1" },
+      select: { lifecycle: true },
+    });
+    expect(paymentsService.closeIfExpired).not.toHaveBeenCalled();
+    expect(prisma.registration.findUnique).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   describe("paid registration create", () => {
@@ -1060,6 +1099,33 @@ describe("RegistrationsService", () => {
     expect(dto.status).toBe("cancelled");
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["free", publishedFree],
+    ["paid", { ...publishedPaid, ...paidActivityFields }],
+  ])(
+    "cancel rejects %s registration when activity is closing",
+    async (_label, activity) => {
+      prisma.registration.findUnique.mockResolvedValue({
+        id: "r1",
+        userId: "u1",
+        activityId: "act1",
+        status: RegistrationStatus.confirmed,
+        checkedInAt: null,
+        activity: { ...activity, lifecycle: ActivityLifecycle.closing },
+      });
+
+      await expect(service.cancel("u1", "r1")).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: RegistrationErrorCode.NotCancellable,
+        }),
+      });
+
+      expect(paymentsService.refundPaid).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(tx.registration.update).not.toHaveBeenCalled();
+    },
+  );
 
   it("cancel does not refund free registration", async () => {
     prisma.registration.findUnique.mockResolvedValue({

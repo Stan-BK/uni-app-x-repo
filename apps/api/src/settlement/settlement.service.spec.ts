@@ -473,6 +473,25 @@ describeDb("SettlementService", () => {
       expect(wallet.pendingCents).toBe(180);
     });
 
+    it("excludes closing activities from pendingCents and pending list", async () => {
+      const owner = await createOwner();
+      const guest = await createParticipant();
+      const closing = await createPaidActivity(owner.id, {
+        platformFeeBps: 1000,
+        lifecycle: ActivityLifecycle.closing,
+      });
+      await createPaidOrder(closing.id, guest.id, 500);
+      const published = await createPaidActivity(owner.id, {
+        platformFeeBps: 1000,
+      });
+      await createPaidOrder(published.id, guest.id, 200);
+
+      const wallet = await settlementService.getWallet(owner.id);
+      const pending = await settlementService.listPending(owner.id, {});
+      expect(wallet.pendingCents).toBe(180);
+      expect(pending.items.map((i) => i.activityId)).toEqual([published.id]);
+    });
+
     it("returns only availableCents and pendingCents", async () => {
       const owner = await createOwner();
 
