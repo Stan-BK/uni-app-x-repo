@@ -37,7 +37,16 @@ export class PrismaRegistrationCancelHook implements RegistrationCancelHook {
   }
 
   async tryCloseActivity(activityId: string): Promise<CloseActivityResult> {
-    await this.paymentsService.closeUnpaidForActivity(activityId);
+    try {
+      await this.paymentsService.closeUnpaidForActivity(activityId);
+    } catch (error) {
+      // 微信查单/关单失败：pending 单保持原状，下方 unfinished 计数会返回 complete:false，下一轮重试
+      this.logger.warn(
+        `close unpaid orders failed for activity ${activityId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
 
     const paidOrders = await this.prisma.paymentOrder.findMany({
       where: paidWithoutSucceededRefund(activityId),

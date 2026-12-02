@@ -26,7 +26,7 @@ describe("PrismaRegistrationCancelHook", () => {
   };
 
   beforeEach(async () => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     const moduleRef = await Test.createTestingModule({
       providers: [
         PrismaRegistrationCancelHook,
@@ -158,6 +158,24 @@ describe("PrismaRegistrationCancelHook", () => {
 
     expect(result).toEqual({ complete: false });
     expect(paymentsService.refundPaid).toHaveBeenCalledTimes(2);
+    expect(prisma.registration.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("tryCloseActivity does not throw when closing unpaid orders fails and still refunds paid ones", async () => {
+    paymentsService.closeUnpaidForActivity.mockRejectedValue(
+      new Error("wechat query failed"),
+    );
+    prisma.paymentOrder.findMany.mockResolvedValue([{ id: "pay-1" }]);
+    paymentsService.refundPaid.mockResolvedValue(undefined);
+    prisma.paymentOrder.count.mockResolvedValue(1);
+
+    const result = await hook.tryCloseActivity("act-1");
+
+    expect(result).toEqual({ complete: false });
+    expect(paymentsService.refundPaid).toHaveBeenCalledWith(
+      "pay-1",
+      "activity_closed",
+    );
     expect(prisma.registration.updateMany).not.toHaveBeenCalled();
   });
 
