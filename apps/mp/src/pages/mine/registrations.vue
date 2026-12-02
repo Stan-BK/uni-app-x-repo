@@ -123,17 +123,14 @@ import EdPageBg from "@/components/ed-page-bg/ed-page-bg.vue";
 import ActivityListCard from "@/components/activity-list-card/activity-list-card.vue";
 import {
   cancelRegistration,
-  createRegistration,
   listMyRegistrations,
   type Registration,
 } from "@/api/registrations";
 import { getWallet } from "@/api/wallet";
 import { useUserStore } from "@/stores/user";
 import {
-  isRegistrationPaymentConfirmed,
-  launchWechatRegistrationPay,
-  REGISTRATION_PAYMENT_PENDING_CONFIRM_TOAST,
-  syncAfterPaymentSheet,
+  payExistingRegistration,
+  toastForPayOutcome,
 } from "@/utils/registration-payment";
 import { formatActivityTime } from "@/utils/format-activity-time";
 import {
@@ -254,56 +251,12 @@ async function onPay(item: Registration) {
   if (payingId.value) return;
   payingId.value = item.id;
   try {
-    const result = await createRegistration({
+    const outcome = await payExistingRegistration({
       activityId: item.activityId,
       name: item.name,
       phone: item.phone,
     });
-    if (
-      isRegistrationPaymentConfirmed({
-        status: result.status,
-        paymentStatus: result.paymentStatus,
-      })
-    ) {
-      uni.showToast({ title: "支付成功", icon: "success" });
-      await loadRegistrations({ silent: true });
-      return;
-    }
-    if (!result.pay) {
-      uni.showToast({ title: "暂无法拉起支付", icon: "none" });
-      await loadRegistrations({ silent: true });
-      return;
-    }
-    const payResult = await launchWechatRegistrationPay(result.pay);
-    if (payResult === "cancel") {
-      uni.showToast({ title: "待支付", icon: "none" });
-      await loadRegistrations({ silent: true });
-      return;
-    }
-    if (payResult === "fail") {
-      uni.showToast({ title: "支付未完成", icon: "none" });
-      await loadRegistrations({ silent: true });
-      return;
-    }
-    try {
-      const synced = await syncAfterPaymentSheet(result.id);
-      if (
-        isRegistrationPaymentConfirmed({
-          status: synced.status,
-          paymentStatus: synced.paymentStatus,
-        })
-      ) {
-        uni.showToast({ title: "支付成功", icon: "success" });
-        await loadRegistrations({ silent: true });
-        return;
-      }
-    } catch {
-      /* 同步失败时仍可能已支付，刷新列表保留待支付态 */
-    }
-    uni.showToast({
-      title: REGISTRATION_PAYMENT_PENDING_CONFIRM_TOAST,
-      icon: "none",
-    });
+    uni.showToast(toastForPayOutcome(outcome));
     await loadRegistrations({ silent: true });
   } catch (e) {
     uni.showToast({ title: errMessage(e), icon: "none" });

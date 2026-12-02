@@ -270,6 +270,8 @@ async function onSubmit() {
       activityId: activityId.value,
       ...submitted,
     });
+    // 服务端已写入/复用待支付报名；无论后续支付成功、取消或失败，「我的报名」都需刷新
+    markMinePageDirty();
 
     if (
       isRegistrationPaymentConfirmed({

@@ -170,8 +170,8 @@
         <button
           class="cta ed-btn"
           hover-class="none"
-          :class="{ disabled: !canRegister, withShare: canShare }"
-          :disabled="!canRegister"
+          :class="{ disabled: !ctaEnabled, withShare: canShare }"
+          :disabled="!ctaEnabled"
           @click="onCta"
         >
           <view v-if="alreadyRegistered" class="ed-ico ed-ico-check ed-ico-on-cta" />
@@ -204,6 +204,11 @@ import {
   shareActivity,
 } from "@/adapters/share";
 import { useUserStore } from "@/stores/user";
+import { markMinePageDirty } from "@/utils/mine-page-dirty";
+import {
+  payExistingRegistration,
+  toastForPayOutcome,
+} from "@/utils/registration-payment";
 import { ApiError, getUserToken } from "@/utils/request";
 
 const user = useUserStore();
@@ -219,6 +224,8 @@ const DISPLAY_LABEL: Record<string, string> = {
 
 const activity = ref<PublicActivity | null>(null);
 const myRegistration = ref<Registration | null>(null);
+/** 当前用户未过期的待支付报名（占名额）；满员时仍可凭此续付 */
+const pendingRegistration = ref<Registration | null>(null);
 const loading = ref(true);
 const errorMessage = ref("");
 
@@ -323,6 +330,18 @@ const canRegister = computed(() => {
   return a.displayStatus === "open" || a.displayStatus === "upcoming";
 });
 
+/** 自己有未过期待支付单时可续付；满员仅因待支付占座，不影响续付 */
+const canContinuePay = computed(() => {
+  const a = activity.value;
+  if (!a || !pendingRegistration.value) return false;
+  if (alreadyRegistered.value) return false;
+  if (a.displayStatus === "ended") return false;
+  if (a.displayStatus === "closed") return false;
+  return true;
+});
+
+const ctaEnabled = computed(() => canRegister.value || canContinuePay.value);
+
 const showRegisterSlot = computed(
   () => canRegister.value && remainingSeats.value > 0,
 );
@@ -333,6 +352,7 @@ const ctaText = computed(() => {
   const a = activity.value;
   if (!a) return "立即报名";
   if (alreadyRegistered.value) return "已报名";
+  if (canContinuePay.value) return "继续支付";
   if (a.displayStatus === "ended") return "活动已结束";
   if (a.displayStatus === "closed") return "报名已截止";
   if (a.displayStatus === "full") return "名额已满";
@@ -384,18 +404,29 @@ function resolveErrorMessage(err: unknown): string {
 
 async function loadMyRegistration(activityId: string) {
   myRegistration.value = null;
+  pendingRegistration.value = null;
   if (!getUserToken()) return;
   try {
-    const res = await listMyRegistrations({
-      activityId,
-      status: "confirmed",
-      page: 1,
-      pageSize: 1,
-    });
-    myRegistration.value = res.items?.[0] ?? null;
+    const [confirmedRes, pendingRes] = await Promise.all([
+      listMyRegistrations({
+        activityId,
+        status: "confirmed",
+        page: 1,
+        pageSize: 1,
+      }),
+      listMyRegistrations({
+        activityId,
+        status: "pending_payment",
+        page: 1,
+        pageSize: 1,
+      }),
+    ]);
+    myRegistration.value = confirmedRes.items?.[0] ?? null;
+    pendingRegistration.value = pendingRes.items?.[0] ?? null;
   } catch {
     // 未登录或拉取失败时不阻断详情；保持可报名态由服务端校验兜底
     myRegistration.value = null;
+    pendingRegistration.value = null;
   }
 }
 
@@ -479,15 +510,44 @@ async function onShare() {
 }
 
 async function onCta() {
-  if (!activity.value || !canRegister.value || ctaActing.value) return;
+  if (!activity.value || !ctaEnabled.value || ctaActing.value) return;
   ctaActing.value = true;
   try {
+    if (canContinuePay.value) {
+      await continuePayment();
+      return;
+    }
     if (!(await user.promptLogin("登录后才能报名"))) return;
     uni.navigateTo({
       url: `/pages/register/index?activityId=${encodeURIComponent(activity.value.id)}`,
     });
   } finally {
     ctaActing.value = false;
+  }
+}
+
+/** 续付已有待支付报名（服务端复用同一未过期支付单），不经过注册表单 */
+async function continuePayment() {
+  const a = activity.value;
+  const reg = pendingRegistration.value;
+  if (!a || !reg) return;
+  if (!(await user.promptLogin("登录后才能支付"))) return;
+  try {
+    const outcome = await payExistingRegistration({
+      activityId: a.id,
+      name: reg.name,
+      phone: reg.phone,
+    });
+    markMinePageDirty();
+    uni.showToast(toastForPayOutcome(outcome));
+  } catch (err) {
+    uni.showToast({
+      title: err instanceof ApiError ? err.message || "支付失败" : "支付失败",
+      icon: "none",
+    });
+  } finally {
+    await loadMyRegistration(a.id);
+    await refreshActivity(a.id);
   }
 }
 </script>
