@@ -1,3 +1,4 @@
+import { NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { WithdrawalErrorCode } from "@activity/shared";
 import {
@@ -632,5 +633,80 @@ describeDb("WithdrawalsService", () => {
       where: { userId: user.id },
     });
     expect(account.availableCents).toBe(4000);
+  });
+
+  describe("listForUser / getForUser", () => {
+    it("lists only own withdrawals ordered by createdAt desc", async () => {
+      const user = await newUser(10000);
+      const other = await newUser(10000);
+      const t1 = new Date("2030-07-01T10:00:00.000Z");
+      const t2 = new Date("2030-07-01T11:00:00.000Z");
+      const t3 = new Date("2030-07-01T12:00:00.000Z");
+      const oldest = await service.create(
+        user.id,
+        { amountCents: 1000, requestId: randomUUID() },
+        t1,
+      );
+      const newest = await service.create(
+        user.id,
+        { amountCents: 1200, requestId: randomUUID() },
+        t3,
+      );
+      const middle = await service.create(
+        user.id,
+        { amountCents: 1100, requestId: randomUUID() },
+        t2,
+      );
+      const foreign = await service.create(
+        other.id,
+        { amountCents: 1300, requestId: randomUUID() },
+        t2,
+      );
+
+      const items = await service.listForUser(user.id);
+
+      expect(items.map((i) => i.id)).toEqual([newest.id, middle.id, oldest.id]);
+      expect(items.map((i) => i.id)).not.toContain(foreign.id);
+      expect(items[0]).toMatchObject({ amountCents: 1200 });
+    });
+
+    it("returns an empty list for a user without withdrawals", async () => {
+      const user = await newUser(0);
+      expect(await service.listForUser(user.id)).toEqual([]);
+    });
+
+    it("gets own withdrawal via toItem (with package while waiting confirm)", async () => {
+      const user = await newUser(5000);
+      const created = await service.create(
+        user.id,
+        { amountCents: 1000, requestId: randomUUID() },
+        now,
+      );
+
+      const item = await service.getForUser(user.id, created.id);
+
+      expect(item).toEqual(created);
+      expect(item.package).toMatchObject({ appId: "wx8888888888888888" });
+    });
+
+    it("throws NotFound for another user's withdrawal id and for unknown id", async () => {
+      const owner = await newUser(5000);
+      const stranger = await newUser(5000);
+      const created = await service.create(
+        owner.id,
+        { amountCents: 1000, requestId: randomUUID() },
+        now,
+      );
+
+      const err = await service
+        .getForUser(stranger.id, created.id)
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(NotFoundException);
+      expect((err as NotFoundException).message).toBe(WithdrawalErrorCode.NotFound);
+
+      await expect(
+        service.getForUser(owner.id, "does-not-exist"),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
   });
 });

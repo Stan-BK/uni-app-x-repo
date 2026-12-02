@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
@@ -363,6 +364,30 @@ export class WithdrawalsService {
       },
       now,
     );
+  }
+
+  /**
+   * 本人提现记录，按创建时间倒序。纯读：状态同步由扫描器/回调负责。
+   * MVP 不做分页：个人提现频次低，取最近 50 条即可。
+   */
+  async listForUser(userId: string): Promise<WithdrawalItem[]> {
+    const rows = await this.prisma.withdrawal.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    });
+    return rows.map((row) => this.toItem(row));
+  }
+
+  /** 他人的单据与不存在一致返回 NotFound，不泄露其存在性 */
+  async getForUser(userId: string, id: string): Promise<WithdrawalItem> {
+    const row = await this.prisma.withdrawal.findFirst({
+      where: { id, userId },
+    });
+    if (!row) {
+      throw new NotFoundException(WithdrawalErrorCode.NotFound);
+    }
+    return this.toItem(row);
   }
 
   private toItem(row: Withdrawal): WithdrawalItem {

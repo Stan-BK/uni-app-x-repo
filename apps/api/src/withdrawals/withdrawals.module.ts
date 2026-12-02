@@ -12,12 +12,13 @@ import {
   WECHAT_TRANSFER_PORT,
   type WechatTransferPort,
 } from "./wechat-transfer.port";
+import { WithdrawalsController } from "./withdrawals.controller";
 import { WithdrawalsScanner } from "./withdrawals.scanner";
 import { WithdrawalsService } from "./withdrawals.service";
 
 @Module({
   imports: [PrismaModule, ConfigModule, AuthModule],
-  controllers: [TransferNotifyController],
+  controllers: [WithdrawalsController, TransferNotifyController],
   providers: [
     {
       provide: WECHAT_TRANSFER_PORT,
