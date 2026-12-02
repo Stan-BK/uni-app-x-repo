@@ -51,7 +51,7 @@ export class UpsertActivityDto {
   @IsISO8601()
   endAt?: string;
 
-  /** 报名截止；省略时服务端默认用 startAt */
+  /** 报名截止；省略时服务端发布时默认用 endAt */
   @IsOptional()
   @IsISO8601()
   registrationDeadlineAt?: string;
