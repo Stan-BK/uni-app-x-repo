@@ -16,6 +16,7 @@ import { PublicActivitiesModule } from "./public-activities/public-activities.mo
 import { RegistrationsModule } from "./registrations/registrations.module";
 import { SubscribeMessagesModule } from "./subscribe-messages/subscribe-messages.module";
 import { UploadsModule } from "./uploads/uploads.module";
+import { WithdrawalsModule } from "./withdrawals/withdrawals.module";
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { UploadsModule } from "./uploads/uploads.module";
     PublicActivitiesModule,
     PaymentsModule,
     SettlementModule,
+    WithdrawalsModule,
     RegistrationsModule,
     SubscribeMessagesModule,
     UploadsModule,
