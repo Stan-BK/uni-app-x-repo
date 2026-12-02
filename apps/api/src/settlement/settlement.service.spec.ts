@@ -368,6 +368,23 @@ describeDb("SettlementService", () => {
     expect(result.settled).toBe(false);
   });
 
+  it("does not settle closing activities even when endAt has passed", async () => {
+    const owner = await createOwner();
+    const guest = await createParticipant();
+    const activity = await createPaidActivity(owner.id, {
+      lifecycle: ActivityLifecycle.closing,
+    });
+    await createPaidOrder(activity.id, guest.id, 500);
+
+    const result = await settlementService.settleActivity(activity.id, now);
+    expect(result.settled).toBe(false);
+    expect(
+      await prisma.activitySettlement.findUnique({
+        where: { activityId: activity.id },
+      }),
+    ).toBeNull();
+  });
+
   it("settles removed activity with zero net without ledger", async () => {
     const owner = await createOwner();
     const guest = await createParticipant();

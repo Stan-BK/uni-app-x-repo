@@ -114,6 +114,12 @@ export class PublicActivitiesService {
         code: PublicActivityErrorCode.Removed,
       });
     }
+    if (row.lifecycle === ActivityLifecycle.closing) {
+      throw new NotFoundException({
+        message: "活动已关闭",
+        code: PublicActivityErrorCode.Closing,
+      });
+    }
     if (row.lifecycle !== ActivityLifecycle.published) {
       throw new NotFoundException("活动不存在");
     }

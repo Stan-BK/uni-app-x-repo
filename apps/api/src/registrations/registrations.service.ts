@@ -417,6 +417,7 @@ export class RegistrationsService {
           activity: {
             select: {
               id: true,
+              lifecycle: true,
               title: true,
               coverUrl: true,
               startAt: true,
@@ -455,6 +456,7 @@ export class RegistrationsService {
         ...toRegistrationDto(row),
         activity: {
           id: row.activity.id,
+          lifecycle: row.activity.lifecycle,
           title: row.activity.title,
           coverUrl: row.activity.coverUrl,
           startAt: row.activity.startAt?.toISOString() ?? null,
@@ -762,6 +764,12 @@ export class RegistrationsService {
   }
 
   private assertActivityOpenable(activity: LockedActivity, now: Date) {
+    if (activity.lifecycle === ActivityLifecycle.closing) {
+      throw new ConflictException({
+        message: "活动正在关闭，暂不可报名",
+        code: RegistrationErrorCode.ActivityClosing,
+      });
+    }
     if (activity.lifecycle !== ActivityLifecycle.published) {
       throw new ConflictException({
         message: "活动当前不可报名",

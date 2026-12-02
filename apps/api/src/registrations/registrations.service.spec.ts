@@ -156,6 +156,23 @@ describe("RegistrationsService", () => {
     }
   });
 
+  it("create rejects with ACTIVITY_CLOSING when activity is closing", async () => {
+    tx.$queryRaw.mockResolvedValue([
+      { ...publishedFree, lifecycle: ActivityLifecycle.closing },
+    ]);
+    await expect(
+      service.create("u1", {
+        activityId: "act1",
+        name: "张三",
+        phone: "13800138000",
+      }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: RegistrationErrorCode.ActivityClosing,
+      }),
+    });
+  });
+
   it("create rejects when full", async () => {
     tx.$queryRaw.mockResolvedValue([publishedFree]);
     tx.registration.findUnique.mockResolvedValue(null);
@@ -1112,6 +1129,7 @@ describe("RegistrationsService", () => {
           place: "滨江",
           endAt: new Date("2030-01-02"),
           capacity: 10,
+          lifecycle: ActivityLifecycle.closing,
         },
       },
     ]);
@@ -1133,6 +1151,7 @@ describe("RegistrationsService", () => {
             place: "滨江",
             startAt: start.toISOString(),
             displayStatus: "open",
+            lifecycle: "closing",
           }),
         }),
       ],

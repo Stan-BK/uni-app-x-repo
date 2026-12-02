@@ -253,7 +253,10 @@ export class SettlementService {
         if (activity.settlement) {
           return { settled: false };
         }
-        if (activity.lifecycle === ActivityLifecycle.draft) {
+        if (
+          activity.lifecycle === ActivityLifecycle.draft ||
+          activity.lifecycle === ActivityLifecycle.closing
+        ) {
           return { settled: false };
         }
 

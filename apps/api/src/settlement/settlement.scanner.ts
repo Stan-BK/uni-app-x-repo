@@ -42,7 +42,9 @@ export class SettlementScanner implements OnModuleInit, OnModuleDestroy {
     const activities = await this.prisma.activity.findMany({
       where: {
         feeType: FeeType.paid,
-        lifecycle: { not: ActivityLifecycle.draft },
+        lifecycle: {
+          notIn: [ActivityLifecycle.draft, ActivityLifecycle.closing],
+        },
         settlement: { is: null },
         OR: [
           { endAt: { lte: now } },

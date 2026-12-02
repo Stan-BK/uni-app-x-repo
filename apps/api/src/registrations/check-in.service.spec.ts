@@ -181,6 +181,15 @@ describe("CheckInService", () => {
           },
         },
       ],
+      [
+        "活动退款中",
+        {
+          activity: {
+            ...regRow().activity,
+            lifecycle: ActivityLifecycle.closing,
+          },
+        },
+      ],
     ])("%s → 409 CHECK_IN_NOT_ALLOWED", async (_label, over) => {
       prisma.registration.findUnique.mockResolvedValue(regRow(over));
       await expectCode(
