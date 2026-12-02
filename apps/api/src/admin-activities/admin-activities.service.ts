@@ -69,13 +69,18 @@ export class AdminActivitiesService {
     await this.registrationCancel.closeActivity(id);
 
     return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.activity.update({
-        where: { id },
+      // Guard against a concurrent closing/draft/cancelled transition (ADR-0019).
+      const moved = await tx.activity.updateMany({
+        where: { id, lifecycle: ActivityLifecycle.published },
         data: {
           lifecycle: ActivityLifecycle.removed,
           removeReason: dto.reason,
         },
       });
+      if (moved.count === 0) {
+        throw new ConflictException("Only published activities can be removed");
+      }
+      const updated = await tx.activity.findUniqueOrThrow({ where: { id } });
       await tx.auditLog.create({
         data: {
           actorType: "admin",
