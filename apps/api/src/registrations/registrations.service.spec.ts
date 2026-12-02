@@ -235,6 +235,38 @@ describe("RegistrationsService", () => {
     });
   });
 
+  it("create confirms when deadline is null and now is between start and end", async () => {
+    tx.$queryRaw.mockResolvedValue([
+      {
+        ...publishedFree,
+        startAt: new Date("2020-01-01T00:00:00.000Z"),
+        endAt: new Date("2099-01-01T00:00:00.000Z"),
+        registrationDeadlineAt: null,
+      },
+    ]);
+    tx.registration.findUnique.mockResolvedValue(null);
+    tx.registration.count.mockResolvedValue(0);
+    tx.registration.create.mockResolvedValue({
+      id: "r1",
+      activityId: "act1",
+      userId: "u1",
+      name: "张三",
+      phone: "13800138000",
+      status: RegistrationStatus.confirmed,
+      cancelledAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const dto = await service.create("u1", {
+      activityId: "act1",
+      name: "张三",
+      phone: "13800138000",
+    });
+
+    expect(dto.status).toBe("confirmed");
+  });
+
   it("create is idempotent when already confirmed", async () => {
     const existing = {
       id: "r1",
@@ -1225,6 +1257,48 @@ describe("RegistrationsService", () => {
       page: 1,
       pageSize: 20,
     });
+  });
+
+  it("listMine shows endAt when registration deadline is null", async () => {
+    const startAt = new Date("2020-01-01T00:00:00.000Z");
+    const endAt = new Date("2099-01-01T00:00:00.000Z");
+    prisma.registration.findMany.mockResolvedValue([
+      {
+        id: "r1",
+        activityId: "act1",
+        userId: "u1",
+        name: "张三",
+        phone: "13800138000",
+        status: RegistrationStatus.confirmed,
+        cancelledAt: null,
+        createdAt: new Date("2026-10-01T00:00:00.000Z"),
+        updatedAt: new Date("2026-10-01T00:00:00.000Z"),
+        activity: {
+          id: "act1",
+          title: "徒步",
+          coverUrl: "https://x/c.jpg",
+          startAt,
+          endAt,
+          place: "滨江",
+          capacity: 10,
+          lifecycle: ActivityLifecycle.published,
+          registrationDeadlineAt: null,
+          allowUserCancel: true,
+          refundable: false,
+        },
+      },
+    ]);
+    prisma.registration.count.mockResolvedValue(1);
+    prisma.registration.groupBy.mockResolvedValue([
+      { activityId: "act1", _count: { _all: 1 } },
+    ]);
+
+    const res = await service.listMine("u1", {});
+
+    expect(res.items[0]?.activity.registrationDeadlineAt).toBe(
+      endAt.toISOString(),
+    );
+    expect(res.items[0]?.activity.displayStatus).toBe("open");
   });
 
   it("listForOwner forbidden when not owner", async () => {

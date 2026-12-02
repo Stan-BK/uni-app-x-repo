@@ -487,7 +487,7 @@ export class RegistrationsService {
           refundable: row.activity.refundable,
           registrationDeadlineAt:
             (
-              row.activity.registrationDeadlineAt ?? row.activity.startAt
+              row.activity.registrationDeadlineAt ?? row.activity.endAt
             )?.toISOString() ?? null,
           displayStatus: computeDisplayStatus(
             row.activity.startAt,
@@ -803,7 +803,7 @@ export class RegistrationsService {
         code: RegistrationErrorCode.ActivityEnded,
       });
     }
-    const deadline = activity.registrationDeadlineAt ?? activity.startAt;
+    const deadline = activity.registrationDeadlineAt ?? activity.endAt;
     if (deadline && now >= new Date(deadline)) {
       throw new ConflictException({
         message: "报名已截止",
