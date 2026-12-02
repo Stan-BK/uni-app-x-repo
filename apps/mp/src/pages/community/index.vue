@@ -1,5 +1,8 @@
 <template>
-  <view class="page page-l1">
+  <view
+    class="page page-l1"
+    :style="{ paddingTop: getPageContentTopPx() + 'px' }"
+  >
     <EdPageBg />
     <view class="header">
       <view class="sort">
@@ -63,6 +66,7 @@ import {
 import EdTabBar from "@/components/ed-tab-bar/ed-tab-bar.vue";
 import EdPageBg from "@/components/ed-page-bg/ed-page-bg.vue";
 import CommunityPostCard from "@/components/community-post-card/community-post-card.vue";
+import { getPageContentTopPx } from "@/adapters/nav";
 import { getPostShareMessage } from "@/adapters/share";
 import {
   listCommunityPosts,

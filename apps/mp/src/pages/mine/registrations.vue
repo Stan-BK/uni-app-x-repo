@@ -1,5 +1,8 @@
 <template>
-  <view class="page page-l1">
+  <view
+    class="page page-l1"
+    :style="{ paddingTop: getPageContentTopPx() + 'px' }"
+  >
     <EdPageBg />
     <view
       class="profile card"
@@ -121,6 +124,7 @@ import { onShow } from "@dcloudio/uni-app";
 import EdTabBar from "@/components/ed-tab-bar/ed-tab-bar.vue";
 import EdPageBg from "@/components/ed-page-bg/ed-page-bg.vue";
 import ActivityListCard from "@/components/activity-list-card/activity-list-card.vue";
+import { getPageContentTopPx } from "@/adapters/nav";
 import {
   cancelRegistration,
   listMyRegistrations,

@@ -1,5 +1,8 @@
 <template>
-  <view class="page page-l1">
+  <view
+    class="page page-l1"
+    :style="{ paddingTop: getPageContentTopPx() + 'px' }"
+  >
     <EdPageBg />
     <view v-if="user.isLoggedIn" class="home-head">
       <view class="bell" hover-class="none" @click="goNotifications">
@@ -171,6 +174,7 @@ import EdTabBar from "@/components/ed-tab-bar/ed-tab-bar.vue";
 import ActivityListCard from "@/components/activity-list-card/activity-list-card.vue";
 import EdHotDeck from "@/components/ed-hot-deck/ed-hot-deck.vue";
 import EdPageBg from "@/components/ed-page-bg/ed-page-bg.vue";
+import { getPageContentTopPx } from "@/adapters/nav";
 import { getCommunityUnreadCount } from "@/api/community";
 import {
   listHotPublicActivities,
