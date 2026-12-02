@@ -183,6 +183,7 @@ model Withdrawal {
 
 - 商户号开通「商家转账」。
 - 申请 `transfer_scene_id`，配置环境变量 `WECHAT_TRANSFER_SCENE_ID`。
+- 转账场景报备信息（微信文档标注为**必填**的 `transfer_scene_report_infos`）：按商户平台该场景要求的 `info_type`（≤15 字）与 `info_content`（≤32 字）配置 `WECHAT_TRANSFER_REPORT_INFO_TYPE` 与 `WECHAT_TRANSFER_REPORT_INFO_CONTENT`；内容须与场景报备要求一致。
 - 配置 HTTPS 公网 `notify_url`（复用现有 Caddy 域名）。
 - 商户号余额充足；余额不足时单据会停留在 `ACCEPTED` / `PROCESSING`，需运维关注。
 

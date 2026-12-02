@@ -714,6 +714,7 @@ import type { WechatTransferState } from "./withdrawal.rules";
 
 const WECHAT_PAY_API_BASE = "https://api.mch.weixin.qq.com";
 const TRANSFER_BILLS_PATH = "/v3/fund-app/mch-transfer/transfer-bills";
+const REQUEST_TIMEOUT_MS = 10_000;
 
 export function isWechatTransferConfigured(config: ConfigService): boolean {
   const keys = [
@@ -725,6 +726,8 @@ export function isWechatTransferConfigured(config: ConfigService): boolean {
     "WECHAT_PAY_PUBLIC_KEY",
     "WECHAT_PAY_PUBLIC_KEY_ID",
     "WECHAT_TRANSFER_SCENE_ID",
+    "WECHAT_TRANSFER_REPORT_INFO_TYPE",
+    "WECHAT_TRANSFER_REPORT_INFO_CONTENT",
     "WECHAT_TRANSFER_NOTIFY_URL",
   ] as const;
   return keys.every((key) => Boolean(config.get<string>(key)?.trim()));
@@ -827,6 +830,8 @@ export class WechatTransferV3Client implements WechatTransferPort {
   private readonly publicKeyPem: string;
   private readonly publicKeyId: string;
   private readonly sceneId: string;
+  private readonly reportInfoType: string;
+  private readonly reportInfoContent: string;
   private readonly notifyUrl: string;
 
   constructor(config: ConfigService) {
@@ -839,6 +844,10 @@ export class WechatTransferV3Client implements WechatTransferPort {
     this.publicKeyId =
       config.get<string>("WECHAT_PAY_PUBLIC_KEY_ID")?.trim() ?? "";
     this.sceneId = config.get<string>("WECHAT_TRANSFER_SCENE_ID") ?? "";
+    this.reportInfoType =
+      config.get<string>("WECHAT_TRANSFER_REPORT_INFO_TYPE") ?? "";
+    this.reportInfoContent =
+      config.get<string>("WECHAT_TRANSFER_REPORT_INFO_CONTENT") ?? "";
     this.notifyUrl = config.get<string>("WECHAT_TRANSFER_NOTIFY_URL") ?? "";
   }
 
@@ -852,6 +861,13 @@ export class WechatTransferV3Client implements WechatTransferPort {
       appid: this.appId,
       out_bill_no: input.outBillNo,
       transfer_scene_id: this.sceneId,
+      // 微信文档：必填。内容须与商户平台该转账场景的报备要求一致（ops 配置）
+      transfer_scene_report_infos: [
+        {
+          info_type: this.reportInfoType,
+          info_content: this.reportInfoContent,
+        },
+      ],
       openid: input.openid,
       transfer_amount: input.amountCents,
       transfer_remark: input.remark,
@@ -911,6 +927,8 @@ export class WechatTransferV3Client implements WechatTransferPort {
         "Wechatpay-Serial": this.publicKeyId,
       },
       body: method === "GET" ? undefined : body,
+      // 发起转账可能在事务外长时间挂起，必须有超时兜底（超时后走查单路径，不换单号）
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
     const text = await response.text();
