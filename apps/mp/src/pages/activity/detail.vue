@@ -117,7 +117,7 @@
           <view class="ed-ico ed-ico-clock" />
           <text class="meta-label">报名截止</text>
           <text class="meta-value">{{
-            formatDateTime(activity.registrationDeadlineAt ?? activity.startAt)
+            formatDateTime(activity.registrationDeadlineAt ?? activity.endAt)
           }}</text>
         </view>
         <view class="meta-row">
