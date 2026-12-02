@@ -1,7 +1,7 @@
 # 活动关单中间态（退款中）设计规格
 
 - **日期：** 2026-12-02
-- **状态：** Approved（待实现）
+- **状态：** Implemented
 - **关联：** [ADR-0019](../../adr/0019-activity-closing-state.md)、[ADR-0005](../../adr/0005-activity-lifecycle-and-model.md)、[ADR-0014](../../adr/0014-paid-registration-and-settlement.md)、[收费报名与结算设计](./2026-10-24-paid-registration-and-settlement-design.md) §5.4 / §5.5 / §6
 - **范围：** 所有者「退回草稿」与「取消活动」两条路径。运营下架（`removed`）不改。
 

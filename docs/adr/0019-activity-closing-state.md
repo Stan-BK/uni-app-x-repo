@@ -1,6 +1,6 @@
 # ADR-0019: 活动关单中间态（退款中 `closing`）
 
-- **状态：** Accepted
+- **状态：** Implemented
 - **日期：** 2026-12-02
 - **关联：** roadmap P1-6、PRD D-06、[ADR-0005](./0005-activity-lifecycle-and-model.md)、[ADR-0014](./0014-paid-registration-and-settlement.md)、[ADR-0010](./0010-backend-ops-stack.md)
 - **设计规格：** [活动关单中间态](../superpowers/specs/2026-12-02-activity-closing-state-design.md)
@@ -51,3 +51,8 @@
 
 - 涉及目录：`packages/shared`（枚举、错误码）、`apps/api`（Prisma migration、`activities`、`registrations`、`public-activities`、`settlement`、`admin-activities`、新增关单扫描）、`apps/mp`（组织者列表/详情、我的报名）、`apps/admin`（活动列表）。
 - 验收要点：全部退成功直接落最终态；部分失败返回 `closing` 并由扫描补完；`closing` 拒绝报名/编辑/再次取消；`closing` 不被结算；运营下架行为不变。
+- 实际实现：进入 `closing` 用条件 `updateMany`（不加显式行锁）；订阅消息发送侧本就只发 `published`，关单完成时统一作废 pending job。
+- 实现期间补强：微信 `close` 对 `ORDER_NOT_EXIST` / `ORDERCLOSED` 视为已关闭（否则从未在微信落单的 `pending` 单会让活动永久卡在 `closing`）；预支付写库要求订单仍为 `pending`，否则关掉刚建的微信单并返回 `ACTIVITY_CLOSING`；退款失败回写不覆盖已成功；钱包「待结算」排除 `closing`；报名预检、免费取消、运营下架最终写入均感知 `closing`。
+- 已知残余风险（不阻塞，列入后续）：`tryCloseActivity` 判定完成与落终态之间、以及晚到的微信支付回调（`confirmPaid` 允许 `closed → paid`）之间存在毫秒级窗口，极端情况下活动落 `draft`/`cancelled` 后才出现已支付单；现有手段是微信关单后无法再付款，故概率极低。若需彻底消除，需在 `confirmPaid` 与落终态处对活动行加互斥锁并为晚到支付补退款，应另起 ADR。
+- 已知旧问题（本次未改）：`closing → draft` 重新发布后，旧的已签到报名再次报名时未清空 `checkedInAt`。
+- 手工验收（微信开发者工具 + 测试商户号）与带 `DATABASE_URL` 的 `settlement` 集成测试在本次实现环境中**未执行**，待人工验证。
