@@ -177,6 +177,7 @@ import {
 import { useUserStore } from "@/stores/user";
 import { effectiveLifecycle } from "@/utils/activity-lifecycle";
 import { markHomePageDirty } from "@/utils/home-page-dirty";
+import { markMinePageDirty } from "@/utils/mine-page-dirty";
 import { markOrganizerListDirty } from "@/utils/organizer-list-dirty";
 import { displayRegistrationName } from "@/utils/registration-display";
 import { ApiError } from "@/utils/request";
@@ -311,6 +312,7 @@ async function onUnpublish() {
     activity.value = await unpublishActivity(activityId.value);
     markOrganizerListDirty();
     markHomePageDirty();
+    markMinePageDirty();
     if (activity.value?.lifecycle === "closing") {
       uni.showToast({ title: "退款处理中，完成后变为草稿", icon: "none" });
     } else {
@@ -337,6 +339,7 @@ async function onTakeDown() {
     activity.value = await cancelActivity(activityId.value);
     markOrganizerListDirty();
     markHomePageDirty();
+    markMinePageDirty();
     if (activity.value?.lifecycle === "closing") {
       uni.showToast({ title: "退款处理中，完成后变为已下架", icon: "none" });
     } else {

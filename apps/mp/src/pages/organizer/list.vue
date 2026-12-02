@@ -104,6 +104,7 @@ import { useUserStore } from "@/stores/user";
 import { formatActivityTime } from "@/utils/format-activity-time";
 import { effectiveLifecycle } from "@/utils/activity-lifecycle";
 import { markHomePageDirty } from "@/utils/home-page-dirty";
+import { markMinePageDirty } from "@/utils/mine-page-dirty";
 import {
   consumeOrganizerListDirty,
   markOrganizerListDirty,
@@ -261,6 +262,7 @@ async function onUnpublish(id: string) {
   try {
     const updated = await unpublishActivity(id);
     markHomePageDirty();
+    markMinePageDirty();
     if (updated.lifecycle === "closing") {
       uni.showToast({ title: "退款处理中，完成后变为草稿", icon: "none" });
     } else {
@@ -285,6 +287,7 @@ async function onCancel(id: string) {
   try {
     const updated = await cancelActivity(id);
     markHomePageDirty();
+    markMinePageDirty();
     if (updated.lifecycle === "closing") {
       uni.showToast({ title: "退款处理中，完成后变为已下架", icon: "none" });
     } else {
