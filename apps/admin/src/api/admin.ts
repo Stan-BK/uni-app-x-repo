@@ -1,3 +1,4 @@
+import type { AdminWithdrawalRow } from "@activity/shared";
 import { apiRequest } from "./http";
 
 export type AdminLoginResult = {
@@ -194,5 +195,18 @@ export function softDeleteAdminCommunityComment(id: string) {
   return apiRequest<void>(
     `/admin/community/comments/${encodeURIComponent(id)}`,
     { method: "DELETE" },
+  );
+}
+
+export type { AdminWithdrawalRow } from "@activity/shared";
+
+/** 只读提现记录：无分页，按创建时间倒序，最多 100 条（ADR-0020） */
+export function listWithdrawals(params: { status?: string; limit?: number } = {}) {
+  const q = new URLSearchParams();
+  if (params.status) q.set("status", params.status);
+  if (params.limit) q.set("limit", String(params.limit));
+  const qs = q.toString();
+  return apiRequest<{ items: AdminWithdrawalRow[] }>(
+    `/admin/withdrawals${qs ? `?${qs}` : ""}`,
   );
 }
