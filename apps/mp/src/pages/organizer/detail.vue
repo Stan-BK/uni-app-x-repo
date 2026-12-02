@@ -286,6 +286,11 @@ async function onPublish() {
     uni.showToast({ title: "发布权限已关闭", icon: "none" });
     return;
   }
+  const res = await uni.showModal({
+    title: "发布活动",
+    content: "发布后活动将公开展示并开放报名。确定发布？",
+  });
+  if (!res.confirm) return;
   acting.value = true;
   try {
     activity.value = await publishActivity(activityId.value);

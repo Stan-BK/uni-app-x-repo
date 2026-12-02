@@ -750,6 +750,15 @@ async function publish() {
       saving.value = false;
       return;
     }
+    // 校验通过后再二次确认，避免对必然失败的表单弹窗
+    const confirmed = await uni.showModal({
+      title: "发布活动",
+      content: "发布后活动将公开展示并开放报名。确定发布？",
+    });
+    if (!confirmed.confirm) {
+      saving.value = false;
+      return;
+    }
     const id = await saveOrCreate();
     await publishActivity(id);
     markOrganizerListDirty();
