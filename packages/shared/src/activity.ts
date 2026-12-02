@@ -1,12 +1,22 @@
 export const ActivityLifecycleStatus = {
   Draft: "draft",
   Published: "published",
+  /** 退回草稿 / 取消活动后等待全部退款成功的中间态（ADR-0019） */
+  Closing: "closing",
   Cancelled: "cancelled",
   Removed: "removed",
   Ended: "ended",
 } as const;
 export type ActivityLifecycleStatus =
   (typeof ActivityLifecycleStatus)[keyof typeof ActivityLifecycleStatus];
+
+/** `closing` 退款全部成功后的最终落点 */
+export const ActivityCloseTarget = {
+  Draft: "draft",
+  Cancelled: "cancelled",
+} as const;
+export type ActivityCloseTarget =
+  (typeof ActivityCloseTarget)[keyof typeof ActivityCloseTarget];
 
 export const FeeType = {
   Free: "free",
@@ -73,6 +83,7 @@ export type PublicActivityOrder =
 export const PublicActivityErrorCode = {
   Cancelled: "ACTIVITY_CANCELLED",
   Removed: "ACTIVITY_REMOVED",
+  Closing: "ACTIVITY_CLOSING",
 } as const;
 export type PublicActivityErrorCode =
   (typeof PublicActivityErrorCode)[keyof typeof PublicActivityErrorCode];
@@ -85,6 +96,7 @@ export const RegistrationErrorCode = {
   ActivityFull: "ACTIVITY_FULL",
   ActivityEnded: "ACTIVITY_ENDED",
   ActivityNotOpenable: "ACTIVITY_NOT_OPENABLE",
+  ActivityClosing: "ACTIVITY_CLOSING",
   AlreadyRegistered: "ALREADY_REGISTERED",
   NotCancellable: "REGISTRATION_NOT_CANCELLABLE",
   RegistrationClosed: "REGISTRATION_CLOSED",

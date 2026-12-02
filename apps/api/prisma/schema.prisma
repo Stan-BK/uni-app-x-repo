@@ -26,9 +26,15 @@ enum UserStatus {
 enum ActivityLifecycle {
   draft
   published
+  closing
   cancelled
   removed
   ended
+}
+
+enum ActivityCloseTarget {
+  draft
+  cancelled
 }
 
 enum FeeType {
@@ -136,6 +142,7 @@ model Activity {
   feeCents                 Int               @default(0)
   feeNote                  String?
   lifecycle                ActivityLifecycle @default(draft)
+  closeTarget              ActivityCloseTarget?
   cancelReason   String?
   removeReason   String?
   platformFeeBps Int?
