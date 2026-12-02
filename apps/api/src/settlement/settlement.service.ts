@@ -1,9 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { Injectable } from "@nestjs/common";
+import { LEDGER_ENTRY_TYPE_LABEL } from "@activity/shared";
 import type {
   WalletLedgerItem,
   WalletPaged,
   WalletPendingItem,
+  WalletView,
 } from "@activity/shared";
 import {
   ActivityLifecycle,
@@ -12,6 +14,7 @@ import {
   PaymentOrderStatus,
   Prisma,
   RefundStatus,
+  WithdrawalStatus,
 } from "@prisma/client";
 import { PaymentsService } from "../payments/payments.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -22,10 +25,7 @@ export type SettleActivityResult = {
   settlementId?: string;
 };
 
-export type WalletView = {
-  availableCents: number;
-  pendingCents: number;
-};
+export type { WalletView };
 
 type WalletPageQuery = { page?: number; pageSize?: number };
 
@@ -67,7 +67,21 @@ export class SettlementService {
       (sum, row) => sum + row.pendingCents,
       0,
     );
-    return { availableCents, pendingCents };
+    // 提现中金额仅展示用（余额模型 B：提现时已从 available 扣减，无冻结字段）
+    const withdrawing = await this.prisma.withdrawal.aggregate({
+      where: {
+        userId,
+        status: {
+          in: [WithdrawalStatus.creating, WithdrawalStatus.transferring],
+        },
+      },
+      _sum: { amountCents: true },
+    });
+    return {
+      availableCents,
+      pendingCents,
+      withdrawingCents: withdrawing._sum.amountCents ?? 0,
+    };
   }
 
   async listPending(
@@ -136,8 +150,10 @@ export class SettlementService {
     const items: WalletLedgerItem[] = entries.map((entry) => {
       const activityId = entry.refType === "activity" ? entry.refId : null;
       const title =
-        (activityId ? titleById.get(activityId) : undefined) ??
-        (activityId ? "活动已删除" : "余额变动");
+        entry.refType === "withdrawal"
+          ? LEDGER_ENTRY_TYPE_LABEL[entry.type]
+          : ((activityId ? titleById.get(activityId) : undefined) ??
+            (activityId ? "活动已删除" : "余额变动"));
       return {
         id: entry.id,
         type: entry.type as WalletLedgerItem["type"],

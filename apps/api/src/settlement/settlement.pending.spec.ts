@@ -11,6 +11,9 @@ describe("SettlementService pending rows (mock)", () => {
       activity: { findMany: vi.fn().mockResolvedValue([]) },
       paymentOrder: { findMany: vi.fn().mockResolvedValue([]) },
       refund: { findMany: vi.fn().mockResolvedValue([]) },
+      withdrawal: {
+        aggregate: vi.fn().mockResolvedValue({ _sum: { amountCents: null } }),
+      },
     };
     const service = new SettlementService(
       prisma as unknown as PrismaService,
@@ -34,6 +37,34 @@ describe("SettlementService pending rows (mock)", () => {
         },
       }),
     );
+  });
+
+  it("returns withdrawingCents from in-flight withdrawals", async () => {
+    const { prisma, service } = build();
+    prisma.withdrawal.aggregate.mockResolvedValue({
+      _sum: { amountCents: 2500 },
+    });
+
+    const wallet = await service.getWallet("owner1");
+
+    expect(wallet.withdrawingCents).toBe(2500);
+    expect(prisma.withdrawal.aggregate).toHaveBeenCalledTimes(1);
+    expect(prisma.withdrawal.aggregate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          userId: "owner1",
+          status: { in: ["creating", "transferring"] },
+        },
+      }),
+    );
+  });
+
+  it("returns withdrawingCents 0 when no in-flight withdrawals", async () => {
+    const { service } = build();
+
+    const wallet = await service.getWallet("owner1");
+
+    expect(wallet.withdrawingCents).toBe(0);
   });
 
   it("excludes closing activities from pending list query", async () => {
