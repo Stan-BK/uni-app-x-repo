@@ -25,6 +25,8 @@ import {
   type WechatTransferPort,
 } from "./wechat-transfer.port";
 import {
+  isNotFoundAfterCreate,
+  isTerminalWithdrawalStatus,
   mapWechatTransferState,
   newOutBillNo,
   validateWithdrawAmount,
@@ -201,7 +203,7 @@ export class WithdrawalsService {
     });
   }
 
-  /** 把微信快照写入提现单。终态迁移在 finish 中处理（Task 6） */
+  /** 把微信快照写入提现单。终态迁移（含退款）由 finish 处理 */
   async applyWechatState(
     id: string,
     snapshot: {
@@ -244,7 +246,11 @@ export class WithdrawalsService {
     );
   }
 
-  /** PLACEHOLDER：Task 6 替换为终态迁移与退款的完整实现 */
+  /**
+   * 终态迁移。条件更新保证只有一次能从非终态迁入终态；
+   * 迁入 failed 时在同一事务内、持有钱包行锁退回余额（withdrawal_refund）。
+   * succeeded 不改动余额（提现时已扣减）。
+   */
   async finish(
     id: string,
     target: "succeeded" | "failed",
@@ -255,11 +261,100 @@ export class WithdrawalsService {
     },
     now: Date,
   ): Promise<void> {
-    void id;
-    void target;
-    void extra;
-    void now;
-    throw new Error("finish() implemented in Task 6");
+    await this.prisma.$transaction(async (tx) => {
+      const moved = await tx.withdrawal.updateMany({
+        where: {
+          id,
+          status: {
+            in: [WithdrawalStatus.creating, WithdrawalStatus.transferring],
+          },
+        },
+        data: {
+          status:
+            target === "succeeded"
+              ? WithdrawalStatus.succeeded
+              : WithdrawalStatus.failed,
+          finishedAt: now,
+          transferBillNo: extra.transferBillNo,
+          wechatState: extra.wechatState,
+          failReason: extra.failReason,
+        },
+      });
+      // count===0：已是终态（重复通知/乱序查询），不得再次退款
+      if (moved.count === 0 || target === "succeeded") {
+        return;
+      }
+
+      const row = await tx.withdrawal.findUniqueOrThrow({ where: { id } });
+      const account = await this.lockAccount(tx, row.userId, now);
+      const availableAfterCents = account.availableCents + row.amountCents;
+      await tx.ledgerEntry.create({
+        data: {
+          id: newCuid(),
+          accountId: account.id,
+          type: LedgerEntryType.withdrawal_refund,
+          availableDeltaCents: row.amountCents,
+          availableAfterCents,
+          idempotencyKey: `withdraw:refund:${id}`,
+          refType: "withdrawal",
+          refId: id,
+        },
+      });
+      await tx.walletAccount.update({
+        where: { id: account.id },
+        data: { availableCents: availableAfterCents },
+      });
+    });
+  }
+
+  /** 按商户单号同步（微信回调入口：回调只提供单号，状态以查单为准） */
+  async syncByOutBillNo(outBillNo: string, now = new Date()): Promise<void> {
+    const row = await this.prisma.withdrawal.findUnique({
+      where: { outBillNo },
+      select: { id: true },
+    });
+    if (!row) {
+      this.logger.warn(`transfer notify for unknown outBillNo=${outBillNo}`);
+      return;
+    }
+    await this.syncOne(row.id, now);
+  }
+
+  /** 查单并同步一条非终态提现单 */
+  async syncOne(id: string, now = new Date()): Promise<void> {
+    const row = await this.prisma.withdrawal.findUnique({ where: { id } });
+    if (!row || isTerminalWithdrawalStatus(row.status)) {
+      return;
+    }
+
+    const query = await this.transferPort.queryByOutBillNo(row.outBillNo);
+    if (!query.found) {
+      if (
+        row.status === WithdrawalStatus.creating &&
+        isNotFoundAfterCreate(row.createdAt, now)
+      ) {
+        this.logger.error(
+          `withdrawal not found on wechat after window outBillNo=${row.outBillNo}`,
+        );
+        await this.finish(
+          row.id,
+          "failed",
+          { failReason: "NOT_FOUND_AFTER_CREATE" },
+          now,
+        );
+      }
+      return;
+    }
+
+    await this.applyWechatState(
+      row.id,
+      {
+        transferBillNo: query.transferBillNo,
+        state: query.state,
+        failReason: query.failReason,
+      },
+      now,
+    );
   }
 
   private toItem(row: Withdrawal): WithdrawalItem {

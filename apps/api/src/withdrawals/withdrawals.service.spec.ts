@@ -197,4 +197,339 @@ describeDb("WithdrawalsService", () => {
     });
     expect(account.availableCents).toBe(4000);
   });
+
+  async function createWaiting(userBalance = 5000, amountCents = 1000) {
+    const user = await newUser(userBalance);
+    const created = await service.create(
+      user.id,
+      { amountCents, requestId: randomUUID() },
+      now,
+    );
+    const row = await prisma.withdrawal.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    return { user, created, row };
+  }
+
+  function refundWhere(id: string) {
+    return {
+      refType: "withdrawal",
+      refId: id,
+      type: LedgerEntryType.withdrawal_refund,
+    };
+  }
+
+  function serviceWith(port: FakeWechatTransfer) {
+    return new WithdrawalsService(prisma, port, {
+      get: () => undefined,
+    } as unknown as ConfigService);
+  }
+
+  function brokenCreatePort() {
+    const broken = new FakeWechatTransfer();
+    broken.createBill = async () => {
+      throw new Error("WECHAT_HTTP_500");
+    };
+    return broken;
+  }
+
+  it("refunds exactly once when WeChat reports FAIL", async () => {
+    const { user, created, row } = await createWaiting();
+    transfer.setState(row.outBillNo, "FAIL", "银行卡异常");
+
+    await service.syncOne(created.id, now);
+    await service.syncOne(created.id, now);
+
+    expect(await prisma.ledgerEntry.findMany({ where: refundWhere(created.id) }))
+      .toHaveLength(1);
+    const account = await prisma.walletAccount.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(account.availableCents).toBe(5000);
+    const after = await prisma.withdrawal.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(after.status).toBe(WithdrawalStatus.failed);
+    expect(after.failReason).toBe("银行卡异常");
+    expect(after.wechatState).toBe("FAIL");
+    expect(after.transferBillNo).toBe(row.transferBillNo);
+    expect(after.finishedAt).toEqual(now);
+  });
+
+  it("writes a withdrawal_refund ledger row with the exact delta and idempotency key", async () => {
+    const { user, created, row } = await createWaiting(5000, 1234);
+    transfer.setState(row.outBillNo, "FAIL", "x");
+
+    await service.syncOne(created.id, now);
+
+    const entry = await prisma.ledgerEntry.findFirstOrThrow({
+      where: refundWhere(created.id),
+    });
+    expect(entry.availableDeltaCents).toBe(1234);
+    expect(entry.availableAfterCents).toBe(5000);
+    expect(entry.idempotencyKey).toBe(`withdraw:refund:${created.id}`);
+    const account = await prisma.walletAccount.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(account.availableCents).toBe(5000);
+    expect(entry.accountId).toBe(account.id);
+  });
+
+  it("refunds only once when finish(failed) is called twice or concurrently", async () => {
+    const { user, created } = await createWaiting();
+
+    await service.finish(created.id, "failed", { failReason: "a" }, now);
+    await service.finish(created.id, "failed", { failReason: "b" }, now);
+    await Promise.all([
+      service.finish(created.id, "failed", { failReason: "c" }, now),
+      service.finish(created.id, "failed", { failReason: "d" }, now),
+    ]);
+
+    expect(await prisma.ledgerEntry.count({ where: refundWhere(created.id) })).toBe(1);
+    const account = await prisma.walletAccount.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(account.availableCents).toBe(5000);
+    const after = await prisma.withdrawal.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(after.failReason).toBe("a");
+  });
+
+  it("refunds once under concurrent failing syncs", async () => {
+    const { user, created, row } = await createWaiting();
+    transfer.setState(row.outBillNo, "FAIL", "boom");
+
+    await Promise.all([
+      service.syncOne(created.id, now),
+      service.syncOne(created.id, now),
+      service.syncByOutBillNo(row.outBillNo, now),
+    ]);
+
+    expect(await prisma.ledgerEntry.count({ where: refundWhere(created.id) })).toBe(1);
+    const account = await prisma.walletAccount.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(account.availableCents).toBe(5000);
+  });
+
+  it("treats CANCELLED as failed and refunds", async () => {
+    const { user, created, row } = await createWaiting();
+    transfer.setState(row.outBillNo, "CANCELLED");
+
+    await service.syncOne(created.id, now);
+
+    const after = await prisma.withdrawal.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(after.status).toBe(WithdrawalStatus.failed);
+    const account = await prisma.walletAccount.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(account.availableCents).toBe(5000);
+  });
+
+  it("does not refund on SUCCESS and leaves balances untouched", async () => {
+    const { user, created, row } = await createWaiting();
+    transfer.setState(row.outBillNo, "SUCCESS");
+
+    await service.syncOne(created.id, now);
+
+    const after = await prisma.withdrawal.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(after.status).toBe(WithdrawalStatus.succeeded);
+    expect(after.finishedAt).toEqual(now);
+    expect(after.wechatState).toBe("SUCCESS");
+    expect(after.transferBillNo).toBe(row.transferBillNo);
+    expect(await prisma.ledgerEntry.count({ where: refundWhere(created.id) })).toBe(0);
+    const account = await prisma.walletAccount.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(account.availableCents).toBe(4000);
+    expect(
+      await prisma.ledgerEntry.count({ where: { accountId: account.id } }),
+    ).toBe(1);
+  });
+
+  it("does not move a succeeded withdrawal to failed (no refund)", async () => {
+    const { user, created, row } = await createWaiting();
+    transfer.setState(row.outBillNo, "SUCCESS");
+    await service.syncOne(created.id, now);
+
+    transfer.setState(row.outBillNo, "FAIL");
+    await service.syncOne(created.id, now);
+    await service.finish(created.id, "failed", { failReason: "late" }, now);
+
+    const after = await prisma.withdrawal.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(after.status).toBe(WithdrawalStatus.succeeded);
+    expect(after.failReason).toBeNull();
+    expect(await prisma.ledgerEntry.count({ where: refundWhere(created.id) })).toBe(0);
+    const account = await prisma.walletAccount.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(account.availableCents).toBe(4000);
+  });
+
+  it("does not move a failed withdrawal back to transferring or succeeded", async () => {
+    const { user, created, row } = await createWaiting();
+    transfer.setState(row.outBillNo, "FAIL", "bad");
+    await service.syncOne(created.id, now);
+
+    transfer.setState(row.outBillNo, "SUCCESS");
+    await service.syncOne(created.id, now);
+    await service.applyWechatState(
+      created.id,
+      { transferBillNo: "x", state: "WAIT_USER_CONFIRM", failReason: null },
+      now,
+    );
+    await service.applyWechatState(
+      created.id,
+      { transferBillNo: "x", state: "SUCCESS", failReason: null },
+      now,
+    );
+
+    const after = await prisma.withdrawal.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(after.status).toBe(WithdrawalStatus.failed);
+    expect(after.failReason).toBe("bad");
+    expect(await prisma.ledgerEntry.count({ where: refundWhere(created.id) })).toBe(1);
+    const account = await prisma.walletAccount.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(account.availableCents).toBe(5000);
+  });
+
+  it("syncByOutBillNo syncs by merchant bill number and ignores unknown numbers", async () => {
+    const { user, created, row } = await createWaiting();
+    transfer.setState(row.outBillNo, "FAIL", "n");
+
+    await service.syncByOutBillNo("WD-does-not-exist", now);
+    await service.syncByOutBillNo(row.outBillNo, now);
+
+    const after = await prisma.withdrawal.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(after.status).toBe(WithdrawalStatus.failed);
+    const account = await prisma.walletAccount.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(account.availableCents).toBe(5000);
+  });
+
+  it.each([
+    ["SUCCESS", WithdrawalStatus.succeeded, 4000],
+    ["FAIL", WithdrawalStatus.failed, 5000],
+  ] as const)(
+    "createBill returning %s immediately reaches the terminal state",
+    async (state, expectedStatus, expectedBalance) => {
+      const immediateBillNo = `immediate-tb-${randomUUID()}`;
+      const immediate = new FakeWechatTransfer();
+      immediate.createBill = async (input) => {
+        immediate.setState(input.outBillNo, "WAIT_USER_CONFIRM");
+        return {
+          transferBillNo: immediateBillNo,
+          state,
+          packageInfo: null,
+        };
+      };
+      const svc = serviceWith(immediate);
+      const user = await newUser(5000);
+
+      const item = await svc.create(
+        user.id,
+        { amountCents: 1000, requestId: randomUUID() },
+        now,
+      );
+
+      expect(item.status).toBe(expectedStatus);
+      expect(item.package).toBeNull();
+      const row = await prisma.withdrawal.findUniqueOrThrow({
+        where: { id: item.id },
+      });
+      expect(row.status).toBe(expectedStatus);
+      expect(row.transferBillNo).toBe(immediateBillNo);
+      expect(row.wechatState).toBe(state);
+      expect(row.finishedAt).toEqual(now);
+      const account = await prisma.walletAccount.findUniqueOrThrow({
+        where: { userId: user.id },
+      });
+      expect(account.availableCents).toBe(expectedBalance);
+      expect(await prisma.ledgerEntry.count({ where: refundWhere(item.id) })).toBe(
+        state === "FAIL" ? 1 : 0,
+      );
+    },
+  );
+
+  it("fails and refunds a creating row not found after one hour", async () => {
+    const user = await newUser(5000);
+    const flaky = serviceWith(brokenCreatePort());
+    const created = await flaky.create(
+      user.id,
+      { amountCents: 1000, requestId: randomUUID() },
+      now,
+    );
+    const later = new Date(Date.now() + 61 * 60 * 1000);
+
+    await flaky.syncOne(created.id, later);
+
+    const after = await prisma.withdrawal.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(after.status).toBe(WithdrawalStatus.failed);
+    expect(after.failReason).toBe("NOT_FOUND_AFTER_CREATE");
+    expect(after.finishedAt).toEqual(later);
+    const account = await prisma.walletAccount.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(account.availableCents).toBe(5000);
+    expect(await prisma.ledgerEntry.count({ where: refundWhere(created.id) })).toBe(1);
+
+    await flaky.syncOne(created.id, later);
+    expect(await prisma.ledgerEntry.count({ where: refundWhere(created.id) })).toBe(1);
+  });
+
+  it("keeps a creating row when not found within the window", async () => {
+    const user = await newUser(5000);
+    const flaky = serviceWith(brokenCreatePort());
+    const created = await flaky.create(
+      user.id,
+      { amountCents: 1000, requestId: randomUUID() },
+      now,
+    );
+
+    // createdAt 由数据库 now() 写入，窗口内判断需用真实时间
+    await flaky.syncOne(created.id, new Date(Date.now() + 60 * 1000));
+
+    const after = await prisma.withdrawal.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(after.status).toBe(WithdrawalStatus.creating);
+    expect(after.finishedAt).toBeNull();
+    const account = await prisma.walletAccount.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(account.availableCents).toBe(4000);
+    expect(await prisma.ledgerEntry.count({ where: refundWhere(created.id) })).toBe(0);
+  });
+
+  it("never fails a transferring row just because query says not found", async () => {
+    const { user, created } = await createWaiting();
+    const empty = serviceWith(new FakeWechatTransfer());
+    const later = new Date(Date.now() + 5 * 60 * 60 * 1000);
+
+    await empty.syncOne(created.id, later);
+
+    const after = await prisma.withdrawal.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(after.status).toBe(WithdrawalStatus.transferring);
+    const account = await prisma.walletAccount.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(account.availableCents).toBe(4000);
+  });
 });
