@@ -6,6 +6,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
@@ -68,6 +69,10 @@ export class WithdrawalsService {
     input: { amountCents: number; requestId: string },
     now = new Date(),
   ): Promise<WithdrawalItem> {
+    // 未开通微信商家转账时在扣款前拒绝，避免余额被扣而无法付款
+    if (!this.transferPort.enabled) {
+      throw new ServiceUnavailableException(WithdrawalErrorCode.Disabled);
+    }
     const amountError = validateWithdrawAmount(input.amountCents);
     if (amountError) {
       throw new BadRequestException(amountError);

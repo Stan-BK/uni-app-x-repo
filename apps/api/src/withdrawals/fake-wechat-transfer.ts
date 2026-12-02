@@ -13,6 +13,7 @@ type StoredBill = {
 
 /** 本地开发与测试用：未配置微信转账时注入 */
 export class FakeWechatTransfer implements WechatTransferPort {
+  readonly enabled = true;
   private readonly bills = new Map<string, StoredBill>();
   private seq = 0;
 

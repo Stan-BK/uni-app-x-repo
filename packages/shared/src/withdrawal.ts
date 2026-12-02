@@ -26,6 +26,8 @@ export const WithdrawalErrorCode = {
   InsufficientBalance: "WITHDRAW_INSUFFICIENT_BALANCE",
   NotFound: "WITHDRAW_NOT_FOUND",
   NeedWechatLogin: "WITHDRAW_NEED_WECHAT_LOGIN",
+  /** 生产环境未配置微信商家转账：功能暂未开通，发起前即拒绝，不扣款 */
+  Disabled: "WITHDRAW_DISABLED",
 } as const;
 export type WithdrawalErrorCode =
   (typeof WithdrawalErrorCode)[keyof typeof WithdrawalErrorCode];

@@ -136,6 +136,31 @@ describeDb("WithdrawalsService", () => {
     ).toBe(0);
   });
 
+  it("rejects create when wechat transfer is disabled, before debiting", async () => {
+    const user = await newUser(5000);
+    const disabled = {
+      enabled: false,
+      createBill: async () => {
+        throw new Error("should not be called");
+      },
+      queryByOutBillNo: async () => {
+        throw new Error("should not be called");
+      },
+    };
+    const svc = new WithdrawalsService(prisma, disabled, {
+      get: () => undefined,
+    } as unknown as ConfigService);
+
+    await expect(
+      svc.create(user.id, { amountCents: 1000, requestId: randomUUID() }, now),
+    ).rejects.toThrow(WithdrawalErrorCode.Disabled);
+    expect(await prisma.withdrawal.count({ where: { userId: user.id } })).toBe(0);
+    const account = await prisma.walletAccount.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(account.availableCents).toBe(5000);
+  });
+
   it("rejects a user without weixin identity before debiting anything", async () => {
     const user = await newUser(5000, false);
 

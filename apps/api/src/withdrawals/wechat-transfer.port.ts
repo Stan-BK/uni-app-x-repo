@@ -26,6 +26,9 @@ export type TransferNotification = {
 };
 
 export interface WechatTransferPort {
+  /** false 时拒绝发起提现（在扣款前），用于生产环境未配置微信转账的降级 */
+  readonly enabled: boolean;
+
   createBill(input: {
     outBillNo: string;
     openid: string;

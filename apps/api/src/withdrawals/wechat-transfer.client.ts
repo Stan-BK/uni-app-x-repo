@@ -127,6 +127,7 @@ export function parseWechatTransferNotification(
 }
 
 export class WechatTransferV3Client implements WechatTransferPort {
+  readonly enabled = true;
   private readonly appId: string;
   private readonly mchId: string;
   private readonly mchSerial: string;
