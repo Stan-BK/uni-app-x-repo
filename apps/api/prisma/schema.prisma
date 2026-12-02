@@ -70,6 +70,40 @@ enum RefundReason {
 
 enum LedgerEntryType {
   settlement_credit
+  withdrawal_debit
+  withdrawal_refund
+}
+
+enum WithdrawalStatus {
+  creating
+  transferring
+  succeeded
+  failed
+}
+
+model Withdrawal {
+  id             String           @id @default(cuid())
+  userId         String
+  /// 客户端幂等键（UUID），同一用户同一键只会产生一笔提现单
+  requestId      String
+  /// 商户单号：创建时生成，之后固定，<=32 位字母数字
+  outBillNo      String           @unique
+  /// 微信转账单号，受理后才有
+  transferBillNo String?          @unique
+  amountCents    Int
+  status         WithdrawalStatus
+  /// 拉起「确认收款」页所需的 package_info，仅 WAIT_USER_CONFIRM 时有效
+  packageInfo    String?
+  /// 最近一次微信单据状态（原样保存，便于排查）
+  wechatState    String?
+  failReason     String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  finishedAt     DateTime?
+  user           User             @relation(fields: [userId], references: [id])
+
+  @@unique([userId, requestId])
+  @@index([status, createdAt])
 }
 
 enum SubscribeMessageKind {
@@ -99,6 +133,7 @@ model User {
   registrations Registration[]
   registrationsCheckedIn Registration[] @relation("RegistrationCheckInBy")
   wallet        WalletAccount?
+  withdrawals   Withdrawal[]
   settlements   ActivitySettlement[]
   posts         Post[]
   comments      Comment[]
