@@ -69,15 +69,6 @@
             :clearable="true"
           />
         </uni-forms-item>
-
-        <uni-forms-item name="category" label="分类" required>
-          <uni-data-select
-            v-model="form.category"
-            :localdata="categoryOptions"
-            placeholder="请选择分类"
-            :clear="true"
-          />
-        </uni-forms-item>
       </view>
 
       <view class="section">
@@ -240,7 +231,6 @@
 import { computed, reactive, ref, watch } from "vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import UniDataCheckbox from "@dcloudio/uni-ui/lib/uni-data-checkbox/uni-data-checkbox.vue";
-import UniDataSelect from "@dcloudio/uni-ui/lib/uni-data-select/uni-data-select.vue";
 import UniDatetimePicker from "@dcloudio/uni-ui/lib/uni-datetime-picker/uni-datetime-picker.vue";
 import UniEasyinput from "@dcloudio/uni-ui/lib/uni-easyinput/uni-easyinput.vue";
 import UniForms from "@dcloudio/uni-ui/lib/uni-forms/uni-forms.vue";
@@ -312,8 +302,6 @@ const feeTypeOptions = [
   { text: "免费", value: "free" },
   { text: "收费", value: "paid" },
 ];
-/** 与 packages/shared ActivityCategory 同步；页面内写死避免 vendor 增量缓存旧枚举 */
-const categoryOptions = [{ text: "观赛", value: "观赛" }];
 
 /** 只改默认边框/底色。聚焦走 primaryColor，报错走组件内联色，样式里不要 !important 盖住。 */
 const easyinputStyles = {
@@ -326,7 +314,6 @@ const easyinputStyles = {
 const form = reactive({
   title: "",
   coverUrl: "",
-  category: "",
   place: "",
   placeLat: null as number | null,
   placeLng: null as number | null,
@@ -446,9 +433,6 @@ const rules = {
   coverUrl: {
     rules: [{ required: true, errorMessage: "请选择封面" }],
   },
-  category: {
-    rules: [{ required: true, errorMessage: "请选择分类" }],
-  },
   place: {
     rules: [{ required: true, errorMessage: "请从地图选择地点" }],
   },
@@ -558,7 +542,7 @@ function buildBody(): UpsertBody {
   return {
     title: form.title.trim(),
     coverUrl: form.coverUrl.trim(),
-    category: form.category.trim(),
+    category: "观赛",
     place: form.place.trim(),
     placeLat: form.placeLat,
     placeLng: form.placeLng,
@@ -581,7 +565,6 @@ function fillForm(a: Activity) {
   form.title = a.title ?? "";
   form.coverUrl = a.coverUrl ?? "";
   coverPreview.value = a.coverUrl ?? "";
-  form.category = a.category ?? "";
   form.place = a.place ?? "";
   form.placeLat = a.placeLat ?? null;
   form.placeLng = a.placeLng ?? null;
