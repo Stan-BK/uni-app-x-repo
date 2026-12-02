@@ -93,6 +93,12 @@
       }
     },
     {
+      "path": "pages/mine/withdraw",
+      "style": {
+        "navigationBarTitleText": "提现"
+      }
+    },
+    {
       "path": "pages/organizer/home",
       "style": {
         "navigationBarTitleText": "发布"
