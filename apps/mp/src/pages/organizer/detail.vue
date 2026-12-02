@@ -13,6 +13,13 @@
       <text class="badge ed-tag" :class="lifecycleTagClass(displayLifecycle)">{{
         lifecycleLabel(displayLifecycle)
       }}</text>
+      <view v-if="isClosing" class="closing-tip">
+        <text>
+          退款处理中，完成后将变为{{
+            activity.closeTarget === "draft" ? "草稿" : "已下架"
+          }}。
+        </text>
+      </view>
 
       <view class="block">
         <text class="label">分类</text>
@@ -185,6 +192,7 @@ const confirmedCount = ref(0);
 const LIFECYCLE_LABEL: Record<string, string> = {
   draft: "草稿",
   published: "已发布",
+  closing: "退款中",
   cancelled: "已取消",
   removed: "已下架",
   ended: "已结束",
@@ -203,6 +211,7 @@ const displayLifecycle = computed(() =>
 );
 const isDraft = computed(() => displayLifecycle.value === "draft");
 const isPublished = computed(() => displayLifecycle.value === "published");
+const isClosing = computed(() => displayLifecycle.value === "closing");
 const showActionBar = computed(() => isDraft.value || isPublished.value);
 /** 已发布 / 已结束的活动才有签到（结束后只读查看） */
 const showCheckIn = computed(
@@ -216,6 +225,7 @@ function lifecycleLabel(lifecycle: string) {
 function lifecycleTagClass(lifecycle: string) {
   if (lifecycle === "published") return "ed-tag-confirmed";
   if (lifecycle === "draft") return "ed-tag-pending";
+  if (lifecycle === "closing") return "ed-tag-pending";
   return "ed-tag-muted";
 }
 
@@ -301,7 +311,11 @@ async function onUnpublish() {
     activity.value = await unpublishActivity(activityId.value);
     markOrganizerListDirty();
     markHomePageDirty();
-    uni.showToast({ title: "已退回草稿", icon: "success" });
+    if (activity.value?.lifecycle === "closing") {
+      uni.showToast({ title: "退款处理中，完成后变为草稿", icon: "none" });
+    } else {
+      uni.showToast({ title: "已退回草稿", icon: "success" });
+    }
     await loadPeople(activityId.value);
   } catch (e) {
     uni.showToast({ title: errMessage(e), icon: "none" });
@@ -323,7 +337,11 @@ async function onTakeDown() {
     activity.value = await cancelActivity(activityId.value);
     markOrganizerListDirty();
     markHomePageDirty();
-    uni.showToast({ title: "已下架", icon: "success" });
+    if (activity.value?.lifecycle === "closing") {
+      uni.showToast({ title: "退款处理中，完成后变为已下架", icon: "none" });
+    } else {
+      uni.showToast({ title: "已下架", icon: "success" });
+    }
     await loadPeople(activityId.value);
   } catch (e) {
     uni.showToast({ title: errMessage(e), icon: "none" });
@@ -414,6 +432,15 @@ onShow(() => {
   font-weight: 600;
   color: $ed-color-text;
   margin-bottom: 12rpx;
+}
+
+.closing-tip {
+  margin-bottom: 20rpx;
+  padding: 20rpx 24rpx;
+  border: 1rpx solid $ed-color-border;
+  border-radius: $ed-radius-card;
+  font-size: 26rpx;
+  color: $ed-color-text;
 }
 
 .badge {

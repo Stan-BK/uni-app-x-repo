@@ -84,8 +84,8 @@
         <template #foot>
           <text
             class="status ed-tag"
-            :class="statusTagClass(item.status)"
-          >{{ statusLabel(item.status) }}</text>
+            :class="registrationTagClass(item)"
+          >{{ registrationLabel(item) }}</text>
         </template>
         <template #actions>
           <button
@@ -182,6 +182,19 @@ function statusTagClass(status: string) {
   return "ed-tag-muted";
 }
 
+/** 活动 closing 且报名已确认：退款正在处理（ADR-0019） */
+function isRefunding(item: Registration): boolean {
+  return item.status === "confirmed" && item.activity?.lifecycle === "closing";
+}
+
+function registrationLabel(item: Registration) {
+  return isRefunding(item) ? "退款处理中" : statusLabel(item.status);
+}
+
+function registrationTagClass(item: Registration) {
+  return isRefunding(item) ? "ed-tag-pending" : statusTagClass(item.status);
+}
+
 function canPay(item: Registration): boolean {
   return item.status === "pending_payment" && activityNotEnded(item);
 }
@@ -189,6 +202,7 @@ function canPay(item: Registration): boolean {
 function activityNotEnded(item: Registration): boolean {
   const a = item.activity;
   if (!a) return false;
+  if (a.lifecycle === "closing") return false;
   if (a.displayStatus !== "ended") return true;
   if (a.endAt && new Date(a.endAt).getTime() > Date.now()) return true;
   return false;

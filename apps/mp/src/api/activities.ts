@@ -19,7 +19,15 @@ export type Activity = {
   feeType: "free" | "paid";
   feeCents: number;
   feeNote?: string | null;
-  lifecycle: "draft" | "published" | "cancelled" | "removed" | "ended";
+  lifecycle:
+    | "draft"
+    | "published"
+    | "closing"
+    | "cancelled"
+    | "removed"
+    | "ended";
+  /** closing 退款全部成功后的最终落点 */
+  closeTarget?: "draft" | "cancelled" | null;
   cancelReason?: string | null;
   removeReason?: string | null;
 };

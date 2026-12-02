@@ -102,10 +102,7 @@ import {
 import ActivityListCard from "@/components/activity-list-card/activity-list-card.vue";
 import { useUserStore } from "@/stores/user";
 import { formatActivityTime } from "@/utils/format-activity-time";
-import {
-  effectiveLifecycle,
-  type EffectiveLifecycle,
-} from "@/utils/activity-lifecycle";
+import { effectiveLifecycle } from "@/utils/activity-lifecycle";
 import { markHomePageDirty } from "@/utils/home-page-dirty";
 import {
   consumeOrganizerListDirty,
@@ -129,7 +126,7 @@ const actingId = ref<string | null>(null);
 const filter = ref<ShelfFilter>("listed");
 
 const filtered = computed(() =>
-  items.value.filter((item) => inShelf(displayLifecycle(item), filter.value)),
+  items.value.filter((item) => inShelf(item, filter.value)),
 );
 
 const emptyCopy = computed(() => {
@@ -154,7 +151,15 @@ function canMutate(item: Pick<Activity, "lifecycle" | "endAt">) {
   return life === "draft" || life === "published";
 }
 
-function inShelf(lifecycle: EffectiveLifecycle, shelf: ShelfFilter) {
+function inShelf(
+  item: Pick<Activity, "lifecycle" | "endAt" | "closeTarget">,
+  shelf: ShelfFilter,
+) {
+  const lifecycle = displayLifecycle(item);
+  if (lifecycle === "closing") {
+    // 退款中按最终落点归入对应页签
+    return shelf === (item.closeTarget === "draft" ? "draft" : "off");
+  }
   if (shelf === "listed") return lifecycle === "published";
   if (shelf === "draft") return lifecycle === "draft";
   if (shelf === "ended") return lifecycle === "ended";
@@ -164,6 +169,7 @@ function inShelf(lifecycle: EffectiveLifecycle, shelf: ShelfFilter) {
 const LIFECYCLE_LABEL: Record<string, string> = {
   draft: "草稿",
   published: "已发布",
+  closing: "退款中",
   cancelled: "已取消",
   removed: "已下架",
   ended: "已结束",
@@ -176,6 +182,7 @@ function lifecycleLabel(lifecycle: string) {
 function lifecycleTagClass(lifecycle: string) {
   if (lifecycle === "published") return "ed-tag-confirmed";
   if (lifecycle === "draft") return "ed-tag-pending";
+  if (lifecycle === "closing") return "ed-tag-pending";
   if (lifecycle === "cancelled") return "ed-tag-paid";
   if (lifecycle === "removed") return "ed-tag-full";
   if (lifecycle === "ended") return "ed-tag-muted";
@@ -252,9 +259,13 @@ async function onUnpublish(id: string) {
   if (!res.confirm) return;
   actingId.value = id;
   try {
-    await unpublishActivity(id);
+    const updated = await unpublishActivity(id);
     markHomePageDirty();
-    uni.showToast({ title: "已退回草稿", icon: "success" });
+    if (updated.lifecycle === "closing") {
+      uni.showToast({ title: "退款处理中，完成后变为草稿", icon: "none" });
+    } else {
+      uni.showToast({ title: "已退回草稿", icon: "success" });
+    }
     filter.value = "draft";
     await load();
   } catch (e) {
@@ -272,9 +283,13 @@ async function onCancel(id: string) {
   if (!res.confirm) return;
   actingId.value = id;
   try {
-    await cancelActivity(id);
+    const updated = await cancelActivity(id);
     markHomePageDirty();
-    uni.showToast({ title: "已取消", icon: "success" });
+    if (updated.lifecycle === "closing") {
+      uni.showToast({ title: "退款处理中，完成后变为已下架", icon: "none" });
+    } else {
+      uni.showToast({ title: "已取消", icon: "success" });
+    }
     filter.value = "off";
     await load();
   } catch (e) {
