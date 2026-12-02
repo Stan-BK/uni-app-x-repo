@@ -21,16 +21,20 @@ import { WithdrawalsService } from "./withdrawals.service";
   providers: [
     {
       provide: WECHAT_TRANSFER_PORT,
-      // 与 PaymentsModule 一致：配置齐全才走真实微信；否则回退 Fake（仅本地开发/测试）
+      // 配置齐全才走真实微信；否则仅本地开发/测试回退 Fake。
+      // 生产环境禁止回退：否则会扣减用户余额却从未真实打款（资金风险）。
       useFactory: (config: ConfigService): WechatTransferPort => {
         if (isWechatTransferConfigured(config)) {
           return new WechatTransferV3Client(config);
         }
         if (process.env.NODE_ENV === "production") {
-          new Logger("WithdrawalsModule").error(
-            "WeChat transfer env incomplete in production; falling back to FakeWechatTransfer",
+          throw new Error(
+            "WeChat transfer env incomplete in production: refuse to start withdrawals with FakeWechatTransfer",
           );
         }
+        new Logger("WithdrawalsModule").warn(
+          "WeChat transfer env incomplete; using FakeWechatTransfer (non-production only)",
+        );
         return new FakeWechatTransfer();
       },
       inject: [ConfigService],
