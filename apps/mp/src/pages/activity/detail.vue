@@ -174,7 +174,10 @@
           :disabled="!ctaEnabled"
           @click="onCta"
         >
-          <view v-if="alreadyRegistered" class="ed-ico ed-ico-check ed-ico-on-cta" />
+          <view
+            v-if="alreadyRegistered && !canCancelRegistration"
+            class="ed-ico ed-ico-check ed-ico-on-cta"
+          />
           <text>{{ ctaText }}</text>
         </button>
       </view>
@@ -195,6 +198,7 @@ import {
   type PublicActivity,
 } from "@/api/public-activities";
 import {
+  cancelRegistration,
   listMyRegistrations,
   type Registration,
 } from "@/api/registrations";
@@ -303,6 +307,19 @@ const alreadyRegistered = computed(
   () => myRegistration.value?.status === "confirmed",
 );
 
+/** 已确认、未签到、未结束、活动允许用户取消 */
+const canCancelRegistration = computed(() => {
+  const a = activity.value;
+  const reg = myRegistration.value;
+  if (!a || !reg || reg.status !== "confirmed") return false;
+  if (reg.checkedInAt) return false;
+  if (a.lifecycle === "closing") return false;
+  if (a.displayStatus === "ended") {
+    if (!a.endAt || new Date(a.endAt).getTime() <= Date.now()) return false;
+  }
+  return a.allowUserCancel !== false;
+});
+
 const isFree = computed(() => {
   const a = activity.value;
   if (!a) return true;
@@ -340,7 +357,9 @@ const canContinuePay = computed(() => {
   return true;
 });
 
-const ctaEnabled = computed(() => canRegister.value || canContinuePay.value);
+const ctaEnabled = computed(
+  () => canRegister.value || canContinuePay.value || canCancelRegistration.value,
+);
 
 const showRegisterSlot = computed(
   () => canRegister.value && remainingSeats.value > 0,
@@ -351,6 +370,7 @@ const canShare = computed(() => canShareActivity(activity.value));
 const ctaText = computed(() => {
   const a = activity.value;
   if (!a) return "立即报名";
+  if (canCancelRegistration.value) return "取消报名";
   if (alreadyRegistered.value) return "已报名";
   if (canContinuePay.value) return "继续支付";
   if (a.displayStatus === "ended") return "活动已结束";
@@ -513,6 +533,10 @@ async function onCta() {
   if (!activity.value || !ctaEnabled.value || ctaActing.value) return;
   ctaActing.value = true;
   try {
+    if (canCancelRegistration.value) {
+      await onCancelRegistration();
+      return;
+    }
     if (canContinuePay.value) {
       await continuePayment();
       return;
@@ -523,6 +547,30 @@ async function onCta() {
     });
   } finally {
     ctaActing.value = false;
+  }
+}
+
+async function onCancelRegistration() {
+  const a = activity.value;
+  const reg = myRegistration.value;
+  if (!a || !reg) return;
+  const res = await uni.showModal({
+    title: "取消报名",
+    content: "确定取消该活动报名？",
+  });
+  if (!res.confirm) return;
+  try {
+    await cancelRegistration(reg.id);
+    markMinePageDirty();
+    uni.showToast({ title: "已取消", icon: "none" });
+  } catch (err) {
+    uni.showToast({
+      title: err instanceof ApiError ? err.message || "取消失败" : "取消失败",
+      icon: "none",
+    });
+  } finally {
+    await loadMyRegistration(a.id);
+    await refreshActivity(a.id);
   }
 }
 

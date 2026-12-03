@@ -81,7 +81,7 @@
         :title="item.activity?.title || '活动'"
         :time-text="formatActivityTime(item.activity?.startAt)"
         :place="item.activity?.place"
-        :show-actions="canPay(item) || canCheckIn(item) || canCancel(item)"
+        :show-actions="canPay(item) || canCheckIn(item)"
         @click="goDetail(item)"
       >
         <template #foot>
@@ -106,11 +106,6 @@
             class="ed-btn-link alc-action-link"
             @click.stop="goCheckInCode(item)"
           >签到码</view>
-          <view
-            v-if="canCancel(item)"
-            class="ed-btn-link alc-action-link"
-            @click.stop="onCancel(item)"
-          >取消报名</view>
         </template>
       </ActivityListCard>
     </view>
@@ -126,7 +121,6 @@ import EdPageBg from "@/components/ed-page-bg/ed-page-bg.vue";
 import ActivityListCard from "@/components/activity-list-card/activity-list-card.vue";
 import { getPageContentTopPx } from "@/adapters/nav";
 import {
-  cancelRegistration,
   listMyRegistrations,
   type Registration,
 } from "@/api/registrations";
@@ -209,11 +203,6 @@ function activityNotEnded(item: Registration): boolean {
   return false;
 }
 
-function canCancel(item: Registration): boolean {
-  if (item.status !== "confirmed" || !activityNotEnded(item)) return false;
-  return item.activity?.allowUserCancel !== false;
-}
-
 function canCheckIn(item: Registration): boolean {
   return item.status === "confirmed" && activityNotEnded(item);
 }
@@ -265,21 +254,6 @@ async function onPay(item: Registration) {
     uni.showToast({ title: errMessage(e), icon: "none" });
   } finally {
     payingId.value = "";
-  }
-}
-
-async function onCancel(item: Registration) {
-  const res = await uni.showModal({
-    title: "取消报名",
-    content: "确定取消该活动报名？",
-  });
-  if (!res.confirm) return;
-  try {
-    await cancelRegistration(item.id);
-    uni.showToast({ title: "已取消", icon: "none" });
-    await loadRegistrations({ silent: true });
-  } catch (e) {
-    uni.showToast({ title: errMessage(e), icon: "none" });
   }
 }
 
