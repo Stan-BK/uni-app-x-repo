@@ -126,15 +126,6 @@
           <text class="meta-value">{{ activity.hostName }}</text>
         </view>
         <view class="meta-row">
-          <view class="ed-ico ed-ico-shield" />
-          <text class="meta-label">取消政策</text>
-          <text class="meta-value">{{
-            activity.allowUserCancel === false
-              ? "报名后不可取消"
-              : "允许用户取消报名"
-          }}</text>
-        </view>
-        <view class="meta-row">
           <view class="ed-ico ed-ico-yen" />
           <text class="meta-label">退款政策</text>
           <text class="meta-value">{{
@@ -710,10 +701,6 @@ $ed-radius-pill: 999rpx !default;
 
 .ed-ico-clock {
   --ico: url("/static/ico/clock.svg");
-}
-
-.ed-ico-shield {
-  --ico: url("/static/ico/shield.svg");
 }
 
 .ed-ico-yen {
