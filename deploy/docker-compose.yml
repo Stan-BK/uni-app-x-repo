@@ -55,6 +55,10 @@ services:
       # 本机没有该目录时，ctl.sh 会改挂 deploy/admin-dist，避免在宿主机创建 /opt/activity。
       # 直接 docker compose 且本机没有生产目录时：ADMIN_DIST_DIR=./admin-dist（相对本文件）。
       - "${ADMIN_DIST_DIR:-/opt/activity/admin-dist}:/usr/share/nginx/html/admin:ro"
+      # 根路径校验文件（微信支付 verify_*.html 等）。未设置时用生产目录。
+      # 本机没有该目录时，ctl.sh 会改挂 deploy/nginx-public，避免在宿主机创建 /opt/activity。
+      # 直接 docker compose 且本机没有生产目录时：NGINX_PUBLIC_DIR=./nginx-public（相对本文件）。
+      - "${NGINX_PUBLIC_DIR:-/opt/activity/nginx-public}:/usr/share/nginx/html/public:ro"
     depends_on:
       api:
         condition: service_healthy

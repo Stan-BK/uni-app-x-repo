@@ -21,6 +21,7 @@ WAIT_INTERVAL_SEC="${WAIT_INTERVAL_SEC:-5}"
 
 compose() {
   resolve_admin_dist
+  resolve_nginx_public
   docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"
 }
 
@@ -91,6 +92,30 @@ resolve_admin_dist() {
   mkdir -p "$value"
   echo "ADMIN_DIST_DIR 未设置，且 ${prod} 不存在，改挂 ${value}" >&2
   export ADMIN_DIST_DIR="$value"
+}
+
+# 选出 Nginx 只读挂载的根路径校验目录，并导出 NGINX_PUBLIC_DIR。
+# 优先级：当前 shell > deploy/.env > 已存在的 /opt/activity/nginx-public > 仓库内 deploy/nginx-public。
+# 最后一档只在本机没有生产目录时使用，避免 Compose 按默认值去创建 /opt/activity。
+resolve_nginx_public() {
+  local value="" prod="${NGINX_PUBLIC_PRODUCTION_DIR:-/opt/activity/nginx-public}"
+  if [[ -v NGINX_PUBLIC_DIR ]]; then
+    value="$(trim "$NGINX_PUBLIC_DIR")"
+  else
+    value="$(trim "$(env_file_value NGINX_PUBLIC_DIR)")"
+  fi
+  if [[ -n "$value" ]]; then
+    export NGINX_PUBLIC_DIR="$value"
+    return 0
+  fi
+  if [[ -d "$prod" ]]; then
+    export NGINX_PUBLIC_DIR="$prod"
+    return 0
+  fi
+  value="$DEPLOY/nginx-public"
+  mkdir -p "$value"
+  echo "NGINX_PUBLIC_DIR 未设置，且 ${prod} 不存在，改挂 ${value}" >&2
+  export NGINX_PUBLIC_DIR="$value"
 }
 
 # 设置 DEPLOY_MODE=build|pull 与 RESOLVED_API_IMAGE。
@@ -474,6 +499,7 @@ API_IMAGE 例（ECS 拉取用 VPC 域名）:
   CADDY_ACME_EMAIL    Let's Encrypt 账户邮箱（可选）
   CADDY_ACME_CA       ACME 目录。空则 Let's Encrypt 生产环境
   ADMIN_DIST_DIR      管理后台静态目录。空则：生产目录存在时用 /opt/activity/admin-dist，否则用 deploy/admin-dist
+  NGINX_PUBLIC_DIR    根路径校验文件目录。空则：生产目录存在时用 /opt/activity/nginx-public，否则用 deploy/nginx-public
   PUBLIC_PROBE_BASE   探活根。未设置时：无域名用 http://127.0.0.1，有域名用 https://<域名>
   WAIT_TIMEOUT_SEC    等 api healthy / HTTPS 证书的超时秒数（默认 300）
   WAIT_INTERVAL_SEC   轮询间隔（默认 5）
