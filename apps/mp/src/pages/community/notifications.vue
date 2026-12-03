@@ -171,6 +171,7 @@ onReachBottom(() => {
   display: flex;
   flex-direction: column;
   gap: 16rpx;
+  padding-top: 24rpx;
 }
 
 .item {
