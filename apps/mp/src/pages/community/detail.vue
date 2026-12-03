@@ -540,6 +540,8 @@ async function toggleLike(
       : await likeCommunityTarget(type, target.id);
     target.likedByMe = res.liked;
     target.likeCount = res.likeCount;
+    // 动态流展示点赞态/数，返回一级页时需重拉（评论点赞不在流里展示）
+    if (type === "post") markCommunityFeedDirty();
   } catch (e) {
     if (!handleAuthError(e)) {
       uni.showToast({ title: errMessage(e), icon: "none" });
@@ -626,6 +628,7 @@ async function onSubmitComment() {
       imageUrl: commentImage.value || undefined,
       parentId: replyTo.value?.id,
     });
+    markCommunityFeedDirty();
     commentBody.value = "";
     commentImage.value = "";
     replyTo.value = null;
@@ -654,6 +657,7 @@ async function onDeleteComment(c: CommunityComment) {
   if (!res.confirm) return;
   try {
     await deleteCommunityComment(c.id);
+    markCommunityFeedDirty();
     if (replyTo.value?.id === c.id) replyTo.value = null;
     await Promise.all([loadComments({ reset: true }), refreshPost()]);
     uni.showToast({ title: "已删除", icon: "none" });
