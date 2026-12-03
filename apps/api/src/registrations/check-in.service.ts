@@ -23,7 +23,7 @@ type CheckInTokenPayload = {
 
 export type CheckInResult = {
   registrationId: string;
-  name: string;
+  nickname: string;
   phone: string;
   checkedInAt: string;
   alreadyCheckedIn: boolean;
@@ -181,6 +181,7 @@ export class CheckInService {
 
     const reg = await this.prisma.registration.findUnique({
       where: { id: registrationId },
+      include: { user: { select: { nickname: true } } },
     });
     if (!reg || reg.activityId !== activityId) {
       throw new NotFoundException({
@@ -197,12 +198,16 @@ export class CheckInService {
     }
 
     const toResult = (
-      row: { id: string; name: string; phone: string },
+      row: {
+        id: string;
+        phone: string;
+        user: { nickname: string | null };
+      },
       checkedInAt: Date,
       alreadyCheckedIn: boolean,
     ): CheckInResult => ({
       registrationId: row.id,
-      name: row.name,
+      nickname: row.user.nickname?.trim() || "用户",
       phone: row.phone,
       checkedInAt: checkedInAt.toISOString(),
       alreadyCheckedIn,
@@ -227,6 +232,7 @@ export class CheckInService {
     }
     const latest = await this.prisma.registration.findUnique({
       where: { id: reg.id },
+      include: { user: { select: { nickname: true } } },
     });
     if (!latest?.checkedInAt) {
       throw this.notAllowed("当前报名不可签到");

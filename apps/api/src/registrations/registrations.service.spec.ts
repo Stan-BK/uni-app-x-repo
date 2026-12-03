@@ -158,6 +158,90 @@ describe("RegistrationsService", () => {
     }
   });
 
+  it("create stores an empty name when name is omitted", async () => {
+    tx.$queryRaw.mockResolvedValue([publishedFree]);
+    tx.registration.findUnique.mockResolvedValue(null);
+    tx.registration.count.mockResolvedValue(0);
+    tx.registration.create.mockResolvedValue({
+      id: "r1",
+      activityId: "act1",
+      userId: "u1",
+      name: "",
+      phone: "13800138000",
+      status: RegistrationStatus.confirmed,
+      cancelledAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    await service.create("u1", {
+      activityId: "act1",
+      phone: "13800138000",
+    });
+
+    expect(tx.registration.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        activityId: "act1",
+        userId: "u1",
+        name: "",
+        phone: "13800138000",
+        status: RegistrationStatus.confirmed,
+      }),
+    });
+  });
+
+  it("create rejects a name longer than 32", async () => {
+    await expect(
+      service.create("u1", {
+        activityId: "act1",
+        name: "名".repeat(33),
+        phone: "13800138000",
+      }),
+    ).rejects.toThrow("姓名最长 32 个字符");
+    expect(tx.registration.create).not.toHaveBeenCalled();
+  });
+
+  it("create clears the stored name when reactivating without a name", async () => {
+    const existing = {
+      id: "r1",
+      activityId: "act1",
+      userId: "u1",
+      name: "旧名",
+      phone: "13700137000",
+      status: RegistrationStatus.cancelled,
+      cancelledAt: new Date("2026-01-01"),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    tx.$queryRaw.mockResolvedValue([publishedFree]);
+    tx.registration.findUnique.mockResolvedValue(existing);
+    tx.registration.count.mockResolvedValue(0);
+    tx.registration.update.mockResolvedValue({
+      ...existing,
+      name: "",
+      phone: "13800138000",
+      status: RegistrationStatus.confirmed,
+      cancelledAt: null,
+    });
+
+    await service.create("u1", {
+      activityId: "act1",
+      phone: "13800138000",
+    });
+
+    expect(tx.registration.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "r1" },
+        data: expect.objectContaining({
+          status: RegistrationStatus.confirmed,
+          name: "",
+          phone: "13800138000",
+          cancelledAt: null,
+        }),
+      }),
+    );
+  });
+
   it("create rejects with ACTIVITY_CLOSING when activity is closing", async () => {
     tx.$queryRaw.mockResolvedValue([
       { ...publishedFree, lifecycle: ActivityLifecycle.closing },
@@ -613,6 +697,41 @@ describe("RegistrationsService", () => {
         "r-pending",
         expect.objectContaining({ payerOpenId: "wx-open-1" }),
       );
+    });
+
+    it("reuses unexpired pending_payment when the retry omits name", async () => {
+      const existing = {
+        id: "r-pending",
+        activityId: "act1",
+        userId: "u1",
+        name: "张三",
+        phone: "13800138000",
+        status: RegistrationStatus.pending_payment,
+        cancelledAt: null,
+        createdAt: fixedNow,
+        updatedAt: fixedNow,
+      };
+      prisma.registration.findUnique.mockResolvedValue(existing);
+      prisma.paymentOrder.findFirst.mockResolvedValue({
+        id: "po-old",
+        expireAt: new Date(fixedNow.getTime() + 60_000),
+        status: "pending",
+      });
+      tx.$queryRaw.mockResolvedValue([publishedPaid]);
+      tx.registration.findUnique.mockResolvedValue(existing);
+      tx.paymentOrder.findFirst.mockResolvedValue({
+        id: "po-old",
+        expireAt: new Date(fixedNow.getTime() + 60_000),
+        status: "pending",
+      });
+
+      const dto = await service.create("u1", {
+        activityId: "act1",
+        phone: "13800138000",
+      });
+
+      expect(dto.id).toBe("r-pending");
+      expect(tx.registration.update).not.toHaveBeenCalled();
     });
 
     it("returns alreadyRegistered for confirmed paid without pay params", async () => {
@@ -1359,6 +1478,35 @@ describe("RegistrationsService", () => {
       pageSize: 20,
       checkedInCount: 1,
       notCheckedInCount: 0,
+    });
+  });
+
+  it("listForOwner uses 用户 when the profile nickname is blank", async () => {
+    prisma.activity.findUnique.mockResolvedValue({
+      id: "act1",
+      ownerUserId: "u1",
+    });
+    prisma.registration.findMany.mockResolvedValue([
+      {
+        id: "r1",
+        activityId: "act1",
+        userId: "u2",
+        name: "张三",
+        phone: "13800138000",
+        status: RegistrationStatus.confirmed,
+        cancelledAt: null,
+        createdAt: new Date("2026-10-01T00:00:00.000Z"),
+        updatedAt: new Date("2026-10-01T00:00:00.000Z"),
+        user: { nickname: "   ", avatarUrl: null },
+      },
+    ]);
+    prisma.registration.count.mockResolvedValue(1);
+
+    const res = await service.listForOwner("u1", "act1", {});
+
+    expect(res.items[0]).toMatchObject({
+      name: "张三",
+      nickname: "用户",
     });
   });
 

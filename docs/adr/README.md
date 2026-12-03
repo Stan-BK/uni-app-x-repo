@@ -33,5 +33,6 @@
 | [0018](./0018-caddy-automatic-https.md) | 单机 Caddy 自动 HTTPS，证书可导出 | Implemented |
 | [0019](./0019-activity-closing-state.md) | 活动关单中间态（退款中 `closing`） | Implemented |
 | [0020](./0020-publisher-withdrawal.md) | 发布者提现（微信商家转账） | Implemented |
+| [0021](./0021-drop-registration-name.md) | 报名不再收集姓名 | Implemented |
 
 状态说明：`Proposed` → `Accepted` → `Implemented`；废弃用 `Superseded` / `Rejected`。

@@ -37,7 +37,7 @@ import {
 
 export type CreateRegistrationInput = {
   activityId: string;
-  name: string;
+  name?: string;
   phone: string;
 };
 
@@ -90,8 +90,8 @@ export class RegistrationsService {
 
   async create(userId: string, input: CreateRegistrationInput) {
     const name = input.name?.trim() ?? "";
-    if (name.length < 1 || name.length > REAL_NAME_MAX_LENGTH) {
-      throw new BadRequestException("姓名长度须为 1～32");
+    if (name.length > REAL_NAME_MAX_LENGTH) {
+      throw new BadRequestException("姓名最长 32 个字符");
     }
     const phone = input.phone?.trim() ?? "";
     if (!PHONE_PATTERN.test(phone)) {
@@ -567,7 +567,7 @@ export class RegistrationsService {
         cancelledAt: row.cancelledAt?.toISOString() ?? null,
         checkedInAt: row.checkedInAt?.toISOString() ?? null,
         checkedInByUserId: row.checkedInByUserId ?? null,
-        nickname: row.user.nickname?.trim() || row.name || "用户",
+        nickname: row.user.nickname?.trim() || "用户",
         avatarUrl: row.user.avatarUrl,
       })),
       total,

@@ -42,7 +42,7 @@
           {{ scanning ? "处理中…" : "扫码签到" }}
         </button>
         <view v-if="lastResult" class="last-result">
-          <text class="last-name">{{ lastResult.name }}</text>
+          <text class="last-name">{{ lastResult.nickname }}</text>
           <text class="last-meta">
             {{ lastResult.alreadyCheckedIn ? "已签到过" : "签到成功" }} ·
             {{ formatTime(lastResult.checkedInAt) }}
@@ -75,9 +75,6 @@
               </view>
               <view class="card-meta">
                 <text class="name">{{ personName(item) }}</text>
-                <text v-if="weixinLine(item)" class="meta">{{
-                  weixinLine(item)
-                }}</text>
                 <text class="meta">手机：{{ item.phone || "—" }}</text>
                 <text v-if="tab === 'checked'" class="meta">
                   签到时间：{{ formatTime(item.checkedInAt) }}
@@ -120,10 +117,7 @@ import {
 } from "@/api/registrations";
 import { scanQrCode } from "@/adapters/scan";
 import { effectiveLifecycle } from "@/utils/activity-lifecycle";
-import {
-  displayRegistrationName,
-  registrationWeixinSubtitle,
-} from "@/utils/registration-display";
+import { displayRegistrationName } from "@/utils/registration-display";
 import { showApiErrorToast } from "@/utils/request";
 
 type TabKey = "scan" | "unchecked" | "checked";
@@ -157,10 +151,6 @@ const hasMore = computed(() => items.value.length < total.value);
 
 function personName(item: Registration) {
   return displayRegistrationName(item);
-}
-
-function weixinLine(item: Registration) {
-  return registrationWeixinSubtitle(item);
 }
 
 function personAvatar(item: Registration) {
@@ -274,7 +264,7 @@ async function onScan() {
     const res = await checkInWithToken(activityId.value, token);
     lastResult.value = res;
     uni.showToast({
-      title: `${res.name} ${res.alreadyCheckedIn ? "已签到" : "签到成功"}`,
+      title: `${res.nickname} ${res.alreadyCheckedIn ? "已签到" : "签到成功"}`,
       icon: res.alreadyCheckedIn ? "none" : "success",
     });
     await refresh();
@@ -298,7 +288,7 @@ async function onManual(item: Registration) {
   try {
     const res = await checkInManual(activityId.value, item.id);
     uni.showToast({
-      title: res.alreadyCheckedIn ? `${res.name} 已签到` : `${res.name} 签到成功`,
+      title: res.alreadyCheckedIn ? `${res.nickname} 已签到` : `${res.nickname} 签到成功`,
       icon: res.alreadyCheckedIn ? "none" : "success",
     });
     await refresh();

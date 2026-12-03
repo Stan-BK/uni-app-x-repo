@@ -65,7 +65,6 @@ export type RegistrationPaymentSyncResult = Registration & {
 
 export function createRegistration(body: {
   activityId: string;
-  name: string;
   phone: string;
 }) {
   return request<CreateRegistrationResult>("/registrations", {
@@ -134,7 +133,7 @@ export type CheckInTokenResult = {
 
 export type CheckInResult = {
   registrationId: string;
-  name: string;
+  nickname: string;
   phone: string;
   checkedInAt: string;
   alreadyCheckedIn: boolean;

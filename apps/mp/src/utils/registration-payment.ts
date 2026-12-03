@@ -60,12 +60,10 @@ export type PayExistingRegistrationOutcome =
  */
 export async function payExistingRegistration(input: {
   activityId: string;
-  name: string;
   phone: string;
 }): Promise<PayExistingRegistrationOutcome> {
   const result = await createRegistration({
     activityId: input.activityId,
-    name: input.name,
     phone: input.phone,
   });
   if (

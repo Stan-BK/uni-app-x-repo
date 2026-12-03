@@ -47,6 +47,7 @@ describe("CheckInService", () => {
     activityId: ACTIVITY_ID,
     userId: USER,
     name: "张三",
+    user: { nickname: "阿茶" },
     phone: "13800000000",
     status: RegistrationStatus.confirmed,
     checkedInAt: null,
@@ -210,7 +211,7 @@ describe("CheckInService", () => {
       const first = await service.checkInWithToken(OWNER, ACTIVITY_ID, token);
       expect(first).toMatchObject({
         registrationId: REG_ID,
-        name: "张三",
+        nickname: "阿茶",
         phone: "13800000000",
         alreadyCheckedIn: false,
       });
@@ -252,6 +253,13 @@ describe("CheckInService", () => {
       );
       expect(res.alreadyCheckedIn).toBe(true);
       expect(res.checkedInAt).toBe(at.toISOString());
+      expect(res.nickname).toBe("阿茶");
+      expect(prisma.registration.findUnique).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          include: { user: { select: { nickname: true } } },
+        }),
+      );
     });
 
     it("过期 token → 401 CHECK_IN_TOKEN_EXPIRED", async () => {
@@ -362,11 +370,23 @@ describe("CheckInService", () => {
       const res = await service.checkInManual(OWNER, ACTIVITY_ID, REG_ID);
       expect(res).toMatchObject({
         registrationId: REG_ID,
-        name: "张三",
+        nickname: "阿茶",
         phone: "13800000000",
         alreadyCheckedIn: false,
       });
       expect(prisma.registration.updateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it("没有昵称时签到结果为用户", async () => {
+      prisma.activity.findUnique.mockResolvedValue(activityRow());
+      prisma.registration.findUnique.mockResolvedValue(
+        regRow({ user: { nickname: null }, name: "张三" }),
+      );
+      prisma.registration.updateMany.mockResolvedValue({ count: 1 });
+
+      const res = await service.checkInManual(OWNER, ACTIVITY_ID, REG_ID);
+
+      expect(res.nickname).toBe("用户");
     });
 
     it("报名属于其他活动 → 404 REGISTRATION_NOT_FOUND", async () => {
