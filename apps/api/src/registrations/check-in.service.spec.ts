@@ -253,6 +253,13 @@ describe("CheckInService", () => {
       );
       expect(res.alreadyCheckedIn).toBe(true);
       expect(res.checkedInAt).toBe(at.toISOString());
+      expect(res.nickname).toBe("阿茶");
+      expect(prisma.registration.findUnique).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          include: { user: { select: { nickname: true } } },
+        }),
+      );
     });
 
     it("过期 token → 401 CHECK_IN_TOKEN_EXPIRED", async () => {
