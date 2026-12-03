@@ -46,8 +46,16 @@ describe("validateWithdrawAmount", () => {
     );
   });
 
-  it("accepts 1 cent (no business minimum)", () => {
-    expect(validateWithdrawAmount(1)).toBeNull();
+  it("rejects 1 cent (below WeChat transfer floor of 0.1 yuan)", () => {
+    expect(validateWithdrawAmount(1)).toBe(WithdrawalErrorCode.AmountTooSmall);
+  });
+
+  it("rejects 9 cents (0.09 yuan, still below 0.1 yuan floor)", () => {
+    expect(validateWithdrawAmount(9)).toBe(WithdrawalErrorCode.AmountTooSmall);
+  });
+
+  it("accepts 0.1 yuan (WeChat transfer floor)", () => {
+    expect(validateWithdrawAmount(10)).toBeNull();
   });
 
   it("accepts 1 yuan", () => {
