@@ -69,6 +69,31 @@
         <view class="field-label-wrap">
           <text class="field-label">手机号</text>
         </view>
+        <!-- #ifdef MP-WEIXIN -->
+        <text class="phone-value" :class="{ muted: !draftPhone }">{{
+          draftPhone || "未绑定"
+        }}</text>
+        <button
+          v-if="devPhoneBind"
+          class="phone-btn"
+          hover-class="none"
+          :disabled="saving"
+          @click="onDevPhoneBind"
+        >
+          {{ draftPhone ? "更换" : "微信获取" }}
+        </button>
+        <button
+          v-else
+          class="phone-btn"
+          open-type="getPhoneNumber"
+          hover-class="none"
+          :disabled="saving"
+          @getphonenumber="onGetPhoneNumber"
+        >
+          {{ draftPhone ? "更换" : "微信获取" }}
+        </button>
+        <!-- #endif -->
+        <!-- #ifndef MP-WEIXIN -->
         <input
           class="field-input"
           type="number"
@@ -81,8 +106,9 @@
           @confirm="onPhoneCommit"
         />
         <view class="edit-ico" />
+        <!-- #endif -->
       </view>
-      <text class="hint">用于下次报名预填。活动主办看到的是当次报名手机号。</text>
+      <text class="hint">{{ phoneHint }}</text>
 
       <view class="row row-last">
         <text class="field-label">发布权限</text>
@@ -106,6 +132,13 @@
 import { computed, ref } from "vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import { PHONE_PATTERN } from "@activity/shared";
+import {
+  devPhoneBindCode,
+  phoneBindFailureToast,
+  shouldUseDevPhoneBind,
+  wechatPhoneAttempt,
+  type WechatPhoneDetail,
+} from "@/adapters/phone";
 import { pickAvatarFromAlbum } from "@/adapters/profile";
 import { uploadAvatar } from "@/api/me";
 import { useUserStore } from "@/stores/user";
@@ -120,6 +153,16 @@ const saving = ref(false);
 const fromLogin = ref(false);
 /** Bumped on each identity refresh so in-flight GET /me cannot clobber local state. */
 let loadGen = 0;
+
+const devPhoneBind = shouldUseDevPhoneBind();
+
+const phoneHint = computed(() => {
+  let hint = "用于下次报名预填。活动主办看到的是当次报名手机号。";
+  // #ifdef MP-WEIXIN
+  hint = "通过微信授权获取，用于下次报名预填。活动主办看到的是当次报名手机号。";
+  // #endif
+  return hint;
+});
 
 const nicknameInputType = computed(() => {
   // #ifdef MP-WEIXIN
@@ -177,6 +220,34 @@ async function onNicknameCommit() {
   } finally {
     saving.value = false;
   }
+}
+
+async function bindPhoneCode(code: string) {
+  if (!user.isLoggedIn || saving.value) return;
+  saving.value = true;
+  loadGen += 1;
+  try {
+    const me = await user.bindWeixinPhone(code);
+    draftPhone.value = me?.phone ?? "";
+  } catch (e) {
+    uni.showToast({ title: errMessage(e), icon: "none" });
+  } finally {
+    saving.value = false;
+  }
+}
+
+function onDevPhoneBind() {
+  void bindPhoneCode(devPhoneBindCode());
+}
+
+function onGetPhoneNumber(e: { detail?: WechatPhoneDetail }) {
+  const attempt = wechatPhoneAttempt(e.detail);
+  const failure = phoneBindFailureToast(attempt);
+  if (failure || !attempt.ok) {
+    uni.showToast({ title: failure ?? "获取微信手机号失败，请重试", icon: "none" });
+    return;
+  }
+  void bindPhoneCode(attempt.code);
 }
 
 function onPhoneInput(e: Event) {
@@ -429,7 +500,8 @@ $ed-space-card: 32rpx !default;
   line-height: 1.4;
 }
 
-.field-input {
+.field-input,
+.phone-value {
   flex: 1;
   min-width: 0;
   height: 64rpx;
@@ -437,6 +509,34 @@ $ed-space-card: 32rpx !default;
   font-weight: 600;
   color: $ed-color-text;
   text-align: right;
+  line-height: 64rpx;
+}
+
+.phone-value.muted {
+  color: $ed-color-text-secondary;
+  font-weight: 500;
+}
+
+.phone-btn {
+  width: auto;
+  margin: 0;
+  padding: 0 20rpx;
+  height: 56rpx;
+  line-height: 56rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: $ed-color-brand;
+  background: $ed-color-brand-soft;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+}
+
+.phone-btn::after {
+  border: none;
+}
+
+.phone-btn[disabled] {
+  opacity: 0.6;
 }
 
 .placeholder {

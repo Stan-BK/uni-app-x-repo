@@ -43,6 +43,7 @@ describe("AuthService", () => {
 
   const weixin = {
     code2Session: vi.fn(),
+    getPhoneNumber: vi.fn(),
   };
 
   beforeEach(async () => {
@@ -299,6 +300,135 @@ describe("AuthService", () => {
       message: "报名姓名过长",
     });
     expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  describe("bindWeixinPhone", () => {
+    const baseConfig = { ...configValues };
+
+    function restoreConfig() {
+      for (const key of Object.keys(configValues)) delete configValues[key];
+      Object.assign(configValues, baseConfig);
+    }
+
+    function userRow(phone: string) {
+      return {
+        id: "user-1",
+        nickname: "Alice",
+        avatarUrl: null,
+        realName: null,
+        phone,
+        canPublish: true,
+      };
+    }
+
+    beforeEach(() => {
+      restoreConfig();
+    });
+
+    it("stores the fixed dev phone without calling Weixin", async () => {
+      prisma.user.update.mockResolvedValue(userRow("13800138000"));
+
+      const result = await service.bindWeixinPhone("user-1", " dev ");
+
+      expect(weixin.getPhoneNumber).not.toHaveBeenCalled();
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: "user-1" },
+        data: { phone: "13800138000" },
+      });
+      expect(result.phone).toBe("13800138000");
+    });
+
+    it("stores an explicit dev phone", async () => {
+      prisma.user.update.mockResolvedValue(userRow("13900139000"));
+
+      const result = await service.bindWeixinPhone("user-1", "dev:13900139000");
+
+      expect(weixin.getPhoneNumber).not.toHaveBeenCalled();
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: "user-1" },
+        data: { phone: "13900139000" },
+      });
+      expect(result.phone).toBe("13900139000");
+    });
+
+    it("rejects a dev phone that is not a mainland number", async () => {
+      await expect(
+        service.bindWeixinPhone("user-1", "dev:12345"),
+      ).rejects.toMatchObject({
+        status: 400,
+        message: "手机号格式不正确",
+      });
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it("uses the fixed phone when bypass is on and Weixin is not configured", async () => {
+      prisma.user.update.mockResolvedValue(userRow("13800138000"));
+
+      await service.bindWeixinPhone("user-1", "real-phone-code");
+
+      expect(weixin.getPhoneNumber).not.toHaveBeenCalled();
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: "user-1" },
+        data: { phone: "13800138000" },
+      });
+    });
+
+    it("rejects dev codes when bypass is disabled", async () => {
+      configValues.AUTH_DEV_BYPASS = "false";
+      configValues.WEIXIN_APPID = "wx-app";
+      configValues.WEIXIN_SECRET = "wx-secret";
+
+      await expect(
+        service.bindWeixinPhone("user-1", "dev"),
+      ).rejects.toMatchObject({
+        status: 403,
+        message: "Dev bypass is disabled",
+      });
+      expect(weixin.getPhoneNumber).not.toHaveBeenCalled();
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it("stores the Weixin pure phone number", async () => {
+      configValues.WEIXIN_APPID = "wx-app";
+      configValues.WEIXIN_SECRET = "wx-secret";
+      weixin.getPhoneNumber.mockResolvedValue({
+        purePhoneNumber: "13700137000",
+        countryCode: "86",
+      });
+      prisma.user.update.mockResolvedValue(userRow("13700137000"));
+
+      const result = await service.bindWeixinPhone("user-1", "phone-code");
+
+      expect(weixin.getPhoneNumber).toHaveBeenCalledWith("phone-code");
+      expect(result.phone).toBe("13700137000");
+    });
+
+    it("does not store a non-mainland Weixin phone", async () => {
+      configValues.WEIXIN_APPID = "wx-app";
+      configValues.WEIXIN_SECRET = "wx-secret";
+      weixin.getPhoneNumber.mockResolvedValue({
+        purePhoneNumber: "2025550100",
+        countryCode: "1",
+      });
+
+      await expect(
+        service.bindWeixinPhone("user-1", "phone-code"),
+      ).rejects.toMatchObject({
+        status: 400,
+        message: "仅支持中国大陆手机号",
+      });
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it("rejects a blank code", async () => {
+      await expect(service.bindWeixinPhone("user-1", "  ")).rejects.toMatchObject(
+        {
+          status: 400,
+          message: "请提供微信手机号凭证",
+        },
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
   });
 });
 

@@ -15,6 +15,13 @@ export type MeResult = {
   canPublish: boolean;
 };
 
+export function bindWeixinPhone(code: string) {
+  return request<MeResult>("/me/phone/weixin", {
+    method: "POST",
+    data: { code },
+  });
+}
+
 export function patchMe(body: {
   nickname?: string | null;
   avatarUrl?: string | null;

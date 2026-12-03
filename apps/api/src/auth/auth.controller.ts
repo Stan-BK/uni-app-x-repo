@@ -5,6 +5,7 @@ import {
 } from "../common/decorators/current-user.decorator";
 import { UserJwtGuard } from "../common/guards/user-jwt.guard";
 import { AuthService } from "./auth.service";
+import { BindWeixinPhoneDto } from "./dto/bind-weixin-phone.dto";
 import { PatchMeDto } from "./dto/patch-me.dto";
 import { WeixinLoginDto } from "./dto/weixin-login.dto";
 
@@ -30,5 +31,14 @@ export class AuthController {
     @Body() dto: PatchMeDto,
   ) {
     return this.authService.updateMe(user.userId, dto);
+  }
+
+  @Post("me/phone/weixin")
+  @UseGuards(UserJwtGuard)
+  bindWeixinPhone(
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: BindWeixinPhoneDto,
+  ) {
+    return this.authService.bindWeixinPhone(user.userId, dto.code);
   }
 }

@@ -1,6 +1,6 @@
 # ADR-0013: 报名联系人资料与表单预填
 
-- **状态：** Implemented（姓名采集与预填已由 [ADR-0021](./0021-drop-registration-name.md) 取代；手机号预填仍有效）
+- **状态：** Implemented（姓名采集与预填已由 [ADR-0021](./0021-drop-registration-name.md) 取代；手机号预填仍有效。微信端不再手填手机号，见 [ADR-0022](./0022-weixin-phone-number.md)）
 - **日期：** 2026-10-23
 - **关联：** roadmap P1-2、PRD D-08 / D-10 / D-12、[ADR-0012](./0012-user-profile-display.md)、[ADR-0007](./0007-registration-idempotency-and-capacity.md)、[ADR-0006](./0006-activity-discovery-and-public-visibility.md)、[ADR-0009](./0009-e2e-acceptance-and-observability.md)
 - **设计规格：** [docs/superpowers/specs/2026-10-23-registration-contact-prefill-design.md](../superpowers/specs/2026-10-23-registration-contact-prefill-design.md)

@@ -14,6 +14,7 @@ import { isAllowedAvatarUrl } from "./avatar-url";
 import { WeixinClient } from "./weixin.client";
 
 const DEV_OPEN_ID = "dev-openid";
+const DEV_PHONE = "13800138000";
 
 export type AuthUserView = {
   id: string;
@@ -74,6 +75,19 @@ export class AuthService {
     }
     const user = await this.upsertWeixinUser(DEV_OPEN_ID);
     return this.issueToken(user);
+  }
+
+  async bindWeixinPhone(userId: string, code: string): Promise<MeResult> {
+    const phone = await this.resolveWeixinPhone(code);
+    try {
+      const user = await this.prisma.user.update({
+        where: { id: userId },
+        data: { phone },
+      });
+      return toMeResult(user);
+    } catch {
+      throw new HttpException("User not found", HttpStatus.NOT_FOUND);
+    }
   }
 
   async getMe(userId: string): Promise<MeResult> {
@@ -168,6 +182,46 @@ export class AuthService {
     } catch {
       throw new HttpException("User not found", HttpStatus.NOT_FOUND);
     }
+  }
+
+  private async resolveWeixinPhone(code: string): Promise<string> {
+    const trimmed = code.trim();
+    if (!trimmed) {
+      throw new HttpException("请提供微信手机号凭证", HttpStatus.BAD_REQUEST);
+    }
+
+    const bypass = this.config.get<string>("AUTH_DEV_BYPASS") === "true";
+    const appid = this.config.get<string>("WEIXIN_APPID");
+    const secret = this.config.get<string>("WEIXIN_SECRET");
+    const weixinConfigured = Boolean(appid && secret);
+    const devCode = trimmed === "dev" || trimmed.startsWith("dev:");
+
+    if (bypass && (devCode || !weixinConfigured)) {
+      if (trimmed.startsWith("dev:")) {
+        const phone = trimmed.slice("dev:".length);
+        if (!PHONE_PATTERN.test(phone)) {
+          throw new HttpException("手机号格式不正确", HttpStatus.BAD_REQUEST);
+        }
+        return phone;
+      }
+      return DEV_PHONE;
+    }
+
+    if (devCode) {
+      throw new HttpException(
+        "Dev bypass is disabled",
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
+    const info = await this.weixin.getPhoneNumber(trimmed);
+    if (
+      info.countryCode !== "86" ||
+      !PHONE_PATTERN.test(info.purePhoneNumber)
+    ) {
+      throw new HttpException("仅支持中国大陆手机号", HttpStatus.BAD_REQUEST);
+    }
+    return info.purePhoneNumber;
   }
 
   private async upsertWeixinUser(

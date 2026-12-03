@@ -34,7 +34,7 @@ pnpm --filter @activity/api exec prisma db seed
 pnpm dev:api
 ```
 
-默认 `http://127.0.0.1:3000/api`。开发登录可用 `AUTH_DEV_BYPASS=true` + `POST /api/auth/weixin/login` body `{"code":"dev"}`。
+默认 `http://127.0.0.1:3000/api`。开发登录可用 `AUTH_DEV_BYPASS=true` + `POST /api/auth/weixin/login` body `{"code":"dev"}`。同一旁路下 `POST /api/me/phone/weixin` body `{"code":"dev"}` 把手机号写成 `13800138000`，不请求微信。
 
 ## 常用脚本
 
