@@ -167,24 +167,6 @@
             :styles="easyinputStyles"
           />
         </uni-forms-item>
-
-        <uni-forms-item
-          v-if="form.feeType === 'paid'"
-          name="refundable"
-          class="switch-item"
-        >
-          <view class="switch-field">
-            <view class="switch-copy">
-              <text class="switch-label">可退款</text>
-              <text class="field-hint">首期不开放在线退款，仅作活动说明预留</text>
-            </view>
-            <switch
-              :checked="form.refundable"
-              color="#1E9B88"
-              @change="onRefundableChange"
-            />
-          </view>
-        </uni-forms-item>
       </view>
 
       <view class="section">
@@ -231,7 +213,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from "vue";
+import { computed, reactive, ref } from "vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import UniDataCheckbox from "@dcloudio/uni-ui/lib/uni-data-checkbox/uni-data-checkbox.vue";
 import UniDatetimePicker from "@dcloudio/uni-ui/lib/uni-datetime-picker/uni-datetime-picker.vue";
@@ -323,23 +305,11 @@ const form = reactive({
   startAt: "",
   endAt: "",
   registrationDeadlineAt: "",
-  refundable: false as boolean,
   capacity: 20,
   rules: "",
   feeType: "free" as "free" | "paid",
   feeYuan: "",
 });
-
-function onRefundableChange(e: { detail: { value: boolean } }) {
-  form.refundable = Boolean(e.detail.value);
-}
-
-watch(
-  () => form.feeType,
-  (feeType) => {
-    if (feeType !== "paid") form.refundable = false;
-  },
-);
 
 function choosePlace() {
   uni.chooseLocation({
@@ -562,7 +532,7 @@ function buildBody(): UpsertBody {
       toIsoOrEmpty(form.registrationDeadlineAt) ??
       toIsoOrEmpty(form.endAt),
     allowUserCancel: true,
-    refundable: form.feeType === "paid" && Boolean(form.refundable),
+    refundable: false,
     capacity: Number(form.capacity) > 0 ? Number(form.capacity) : undefined,
     rules: form.rules.trim(),
     feeType: form.feeType,
@@ -583,7 +553,6 @@ function fillForm(a: Activity) {
   form.registrationDeadlineAt = formatLocalDateTime(
     a.registrationDeadlineAt ?? a.endAt,
   );
-  form.refundable = Boolean(a.refundable);
   form.capacity = a.capacity ?? 20;
   form.rules = a.rules ?? "";
   form.feeType = a.feeType ?? "free";
@@ -1065,28 +1034,6 @@ onShow(() => {
   color: $ed-color-text-secondary;
 }
 
-/* 可退款开关行 */
-.switch-field {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20rpx;
-  min-height: 72rpx;
-}
-
-.switch-copy {
-  flex: 1;
-}
-
-.switch-label {
-  display: block;
-  font-size: 28rpx;
-  font-weight: 500;
-  line-height: 1.4;
-  color: $ed-color-text;
-}
-
 .field-hint {
   display: block;
   margin-top: 6rpx;
@@ -1298,10 +1245,5 @@ button[disabled] {
   color: rgba(255, 255, 255, 0.95) !important;
 }
 
-:deep(.switch-item .uni-forms-item__label) {
-  display: none;
-  height: 0;
-  padding: 0;
-}
 </style>
 

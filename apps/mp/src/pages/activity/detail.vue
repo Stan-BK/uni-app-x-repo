@@ -134,13 +134,6 @@
               : "允许用户取消报名"
           }}</text>
         </view>
-        <view class="meta-row">
-          <view class="ed-ico ed-ico-yen" />
-          <text class="meta-label">退款政策</text>
-          <text class="meta-value">{{
-            activity.refundable ? "可退款（支付上线后生效）" : "不可退款"
-          }}</text>
-        </view>
       </view>
 
       <view class="cta-bar">
@@ -762,10 +755,6 @@ $ed-radius-pill: 999rpx !default;
 
 .ed-ico-shield {
   --ico: url("/static/ico/shield.svg");
-}
-
-.ed-ico-yen {
-  --ico: url("/static/ico/yen.svg");
 }
 
 .ed-ico-share {
