@@ -1,7 +1,8 @@
 # 活动时间精确到分
 
 - **日期：** 2026-12-03
-- **状态：** Draft
+- **实现计划：** [docs/superpowers/plans/2026-12-03-activity-time-minute-precision.md](../plans/2026-12-03-activity-time-minute-precision.md)
+- **状态：** Implemented
 - **关联：** [ADR-0005](../../adr/0005-activity-lifecycle-and-model.md)
 - **范围：** 活动开始、结束、报名截止在录入和写入时精确到分。不改比较规则，不迁移历史数据，不改展示格式。
 
