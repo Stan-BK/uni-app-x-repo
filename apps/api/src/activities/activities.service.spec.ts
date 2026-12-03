@@ -169,6 +169,102 @@ describe("ActivitiesService", () => {
     });
   });
 
+  it("create stores activity times at the start of the minute", async () => {
+    prisma.user.findUnique.mockResolvedValue({ canPublish: true });
+    prisma.activity.create.mockResolvedValue({ id: "act-1" });
+
+    await service.create("user-1", {
+      title: "徒步",
+      startAt: "2026-12-03T10:30:45.123Z",
+      endAt: "2026-12-03T12:15:59.999Z",
+      registrationDeadlineAt: "2026-12-03T11:00:30.500Z",
+    });
+
+    expect(prisma.activity.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        startAt: new Date("2026-12-03T10:30:00.000Z"),
+        endAt: new Date("2026-12-03T12:15:00.000Z"),
+        registrationDeadlineAt: new Date("2026-12-03T11:00:00.000Z"),
+      }),
+    });
+  });
+
+  it("update stores activity times at the start of the minute", async () => {
+    prisma.activity.findFirst.mockResolvedValue({
+      id: "act-1",
+      ownerUserId: "user-1",
+      lifecycle: ActivityLifecycle.draft,
+    });
+    prisma.activity.update.mockResolvedValue({ id: "act-1" });
+
+    await service.update("user-1", "act-1", {
+      startAt: "2026-12-03T10:30:45.123Z",
+      endAt: "2026-12-03T12:15:59.999Z",
+      registrationDeadlineAt: "2026-12-03T11:00:30.500Z",
+    });
+
+    expect(prisma.activity.update).toHaveBeenCalledWith({
+      where: { id: "act-1" },
+      data: expect.objectContaining({
+        startAt: new Date("2026-12-03T10:30:00.000Z"),
+        endAt: new Date("2026-12-03T12:15:00.000Z"),
+        registrationDeadlineAt: new Date("2026-12-03T11:00:00.000Z"),
+      }),
+    });
+  });
+
+  it("update leaves activity times unchanged when omitted", async () => {
+    prisma.activity.findFirst.mockResolvedValue({
+      id: "act-1",
+      ownerUserId: "user-1",
+      lifecycle: ActivityLifecycle.draft,
+      startAt: new Date("2026-12-03T10:30:45.000Z"),
+      endAt: new Date("2026-12-03T12:15:59.000Z"),
+      registrationDeadlineAt: new Date("2026-12-03T11:00:30.000Z"),
+    });
+    prisma.activity.update.mockResolvedValue({ id: "act-1" });
+
+    await service.update("user-1", "act-1", { title: "改标题" });
+
+    const data = prisma.activity.update.mock.calls[0][0].data;
+    expect(data.title).toBe("改标题");
+    expect(data).not.toHaveProperty("startAt");
+    expect(data).not.toHaveProperty("endAt");
+    expect(data).not.toHaveProperty("registrationDeadlineAt");
+  });
+
+  it("publish rejects when start and end fall in the same minute", async () => {
+    prisma.user.findUnique.mockResolvedValue({ canPublish: true });
+    prisma.activity.update.mockResolvedValue({ id: "act-1" });
+    prisma.activity.findFirst.mockImplementation(async () => {
+      const written = prisma.activity.update.mock.calls.at(-1)?.[0]?.data;
+      if (!written) {
+        return {
+          id: "act-1",
+          ownerUserId: "user-1",
+          lifecycle: ActivityLifecycle.draft,
+        };
+      }
+      return {
+        ...publishableDraft,
+        ...written,
+        lifecycle: ActivityLifecycle.draft,
+      };
+    });
+
+    await expect(
+      service.update("user-1", "act-1", {
+        startAt: "2026-11-02T10:30:10.000Z",
+        endAt: "2026-11-02T10:30:50.000Z",
+        publish: true,
+      }),
+    ).rejects.toThrow("结束时间必须晚于开始时间");
+
+    const written = prisma.activity.update.mock.calls[0][0].data;
+    expect(written.startAt).toEqual(new Date("2026-11-02T10:30:00.000Z"));
+    expect(written.endAt).toEqual(new Date("2026-11-02T10:30:00.000Z"));
+  });
+
   it("publish logs activity.publish", async () => {
     prisma.user.findUnique.mockResolvedValue({ canPublish: true });
     prisma.activity.findFirst.mockResolvedValue(publishableDraft);
