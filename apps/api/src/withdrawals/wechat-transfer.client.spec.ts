@@ -202,4 +202,53 @@ describe("WechatTransferV3Client.createBill", () => {
       expect(isWechatTransferConfigured(partial)).toBe(false);
     }
   });
+
+  it("surfaces WeChat error message and invalid field on rejection", async () => {
+    const errorBody = JSON.stringify({
+      code: "INVALID_REQUEST",
+      message: "参数错误",
+      detail: {
+        field: "transfer_scene_report_infos",
+        issue: "INVALID",
+        value: "岗位类型",
+        location: "body",
+      },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(errorBody, { status: 400 })),
+    );
+
+    const promise = new WechatTransferV3Client(fakeConfig).createBill({
+      outBillNo: "WDabc",
+      openid: "openid1",
+      amountCents: 1000,
+      remark: "提现",
+    });
+
+    await expect(promise).rejects.toThrow(
+      "INVALID_REQUEST: 参数错误 (field: transfer_scene_report_infos)",
+    );
+    await expect(promise).rejects.toMatchObject({
+      wechatCode: "INVALID_REQUEST",
+      wechatMessage: "参数错误",
+      wechatField: "transfer_scene_report_infos",
+    });
+  });
+
+  it("falls back to HTTP status when error body is not JSON", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("<html>Bad Gateway</html>", { status: 502 })),
+    );
+
+    await expect(
+      new WechatTransferV3Client(fakeConfig).createBill({
+        outBillNo: "WDabc",
+        openid: "openid1",
+        amountCents: 1000,
+        remark: "提现",
+      }),
+    ).rejects.toThrow("WECHAT_HTTP_502");
+  });
 });

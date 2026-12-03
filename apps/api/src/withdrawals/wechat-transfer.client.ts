@@ -63,6 +63,42 @@ function headerValue(
   return undefined;
 }
 
+/**
+ * 把微信非 200 响应转换为错误。保留 code（供查单判断 NOT_FOUND）、message 与 detail.field，
+ * 便于日志直接定位是哪个参数被拒绝。响应体非 JSON 时回落到 HTTP 状态码。
+ */
+export function buildWechatError(status: number, text: string): Error {
+  let payload: Record<string, unknown> = {};
+  try {
+    payload = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  } catch {
+    payload = {};
+  }
+  const code = typeof payload.code === "string" ? payload.code : undefined;
+  const message =
+    typeof payload.message === "string" ? payload.message : undefined;
+  const detail = payload.detail as { field?: unknown } | undefined;
+  const field =
+    typeof detail?.field === "string" ? detail.field : undefined;
+
+  const head = code ?? `WECHAT_HTTP_${status}`;
+  const detailText = [
+    message,
+    field ? `(field: ${field})` : undefined,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const err = new Error(detailText ? `${head}: ${detailText}` : head) as Error & {
+    wechatCode?: string;
+    wechatMessage?: string;
+    wechatField?: string;
+  };
+  err.wechatCode = code;
+  err.wechatMessage = message;
+  err.wechatField = field;
+  return err;
+}
+
 /** 解析并验签商家转账回调；只返回可信的 out_bill_no，状态仍以查单为准 */
 export function parseWechatTransferNotification(
   headers: WechatPayNotificationHeaders,
@@ -239,11 +275,7 @@ export class WechatTransferV3Client implements WechatTransferPort {
 
     const text = await response.text();
     if (!response.ok) {
-      const payload = text ? (JSON.parse(text) as Record<string, unknown>) : {};
-      const code = payload.code as string | undefined;
-      const err = new Error(code ?? `WECHAT_HTTP_${response.status}`);
-      (err as Error & { wechatCode?: string }).wechatCode = code;
-      throw err;
+      throw buildWechatError(response.status, text);
     }
 
     assertWechatPayResponseSignature({
