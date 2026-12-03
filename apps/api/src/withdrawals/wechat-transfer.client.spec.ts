@@ -131,8 +131,8 @@ describe("WechatTransferV3Client.createBill", () => {
     WECHAT_PAY_PUBLIC_KEY_ID: "PUB_KEY_ID_TEST",
     WECHAT_TRANSFER_SCENE_ID: "1005",
     WECHAT_TRANSFER_NOTIFY_URL: "https://example.com/notify",
-    WECHAT_TRANSFER_REPORT_INFO_TYPE: "岗位类型",
-    WECHAT_TRANSFER_REPORT_INFO_CONTENT: "活动组织者",
+    WECHAT_TRANSFER_REPORT_JOB_CONTENT: "活动组织者",
+    WECHAT_TRANSFER_REPORT_PAY_CONTENT: "活动奖励",
   };
   const fakeConfig = {
     get: (key: string) => configMap[key],
@@ -185,6 +185,7 @@ describe("WechatTransferV3Client.createBill", () => {
       transfer_scene_id: "1005",
       transfer_scene_report_infos: [
         { info_type: "岗位类型", info_content: "活动组织者" },
+        { info_type: "报酬说明", info_content: "活动奖励" },
       ],
     });
     expect(init.signal).toBeInstanceOf(AbortSignal);
@@ -193,8 +194,8 @@ describe("WechatTransferV3Client.createBill", () => {
   it("requires report info keys to be configured", () => {
     expect(isWechatTransferConfigured(fakeConfig)).toBe(true);
     for (const key of [
-      "WECHAT_TRANSFER_REPORT_INFO_TYPE",
-      "WECHAT_TRANSFER_REPORT_INFO_CONTENT",
+      "WECHAT_TRANSFER_REPORT_JOB_CONTENT",
+      "WECHAT_TRANSFER_REPORT_PAY_CONTENT",
     ]) {
       const partial = {
         get: (k: string) => (k === key ? undefined : configMap[k]),

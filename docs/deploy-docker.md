@@ -349,8 +349,8 @@ pnpm --filter @activity/admin build
 | 变量 | 说明 |
 | --- | --- |
 | `WECHAT_TRANSFER_SCENE_ID` | 商户平台申请的转账场景 ID（`transfer_scene_id`） |
-| `WECHAT_TRANSFER_REPORT_INFO_TYPE` | 转账场景报备信息类型（≤15 字），须与商户平台该场景要求一致 |
-| `WECHAT_TRANSFER_REPORT_INFO_CONTENT` | 转账场景报备信息内容（≤32 字），须与商户平台该场景要求一致 |
+| `WECHAT_TRANSFER_REPORT_JOB_CONTENT` | 报备「岗位类型」的内容（≤32 字）。1005 场景下代码固定发送 `info_type=岗位类型` |
+| `WECHAT_TRANSFER_REPORT_PAY_CONTENT` | 报备「报酬说明」的内容（≤32 字）。1005 场景下代码固定发送 `info_type=报酬说明` |
 | `WECHAT_TRANSFER_NOTIFY_URL` | 公网 HTTPS 转账回调地址，填 `https://<CADDY_DOMAIN>/api/payments/wechat/transfer-notify` |
 
 1. **提现功能的生效条件**：上述 4 项 `WECHAT_TRANSFER_*` 与第 14 节的 7 项 `WECHAT_PAY_*` 须全部配齐。生产环境（API 镜像默认 `NODE_ENV=production`）缺任意一项时，**API 照常启动**，提现入口返回 `WITHDRAW_DISABLED`（503）且**不扣款**，免费活动与收费报名不受影响；日志会有 `ERROR` 提示。非生产环境缺失时回退 `FakeWechatTransfer`，仅供本地联调。绝不在生产回退假实现（否则会扣减用户余额却不真实打款）。

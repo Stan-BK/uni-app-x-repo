@@ -31,8 +31,8 @@ export function isWechatTransferConfigured(config: ConfigService): boolean {
     "WECHAT_PAY_PUBLIC_KEY",
     "WECHAT_PAY_PUBLIC_KEY_ID",
     "WECHAT_TRANSFER_SCENE_ID",
-    "WECHAT_TRANSFER_REPORT_INFO_TYPE",
-    "WECHAT_TRANSFER_REPORT_INFO_CONTENT",
+    "WECHAT_TRANSFER_REPORT_JOB_CONTENT",
+    "WECHAT_TRANSFER_REPORT_PAY_CONTENT",
     "WECHAT_TRANSFER_NOTIFY_URL",
   ] as const;
   return keys.every((key) => Boolean(config.get<string>(key)?.trim()));
@@ -174,8 +174,8 @@ export class WechatTransferV3Client implements WechatTransferPort {
   private readonly publicKeyPem: string;
   private readonly publicKeyId: string;
   private readonly sceneId: string;
-  private readonly reportInfoType: string;
-  private readonly reportInfoContent: string;
+  private readonly reportJobContent: string;
+  private readonly reportPayContent: string;
   private readonly notifyUrl: string;
 
   constructor(config: ConfigService) {
@@ -188,10 +188,10 @@ export class WechatTransferV3Client implements WechatTransferPort {
     this.publicKeyId =
       config.get<string>("WECHAT_PAY_PUBLIC_KEY_ID")?.trim() ?? "";
     this.sceneId = config.get<string>("WECHAT_TRANSFER_SCENE_ID") ?? "";
-    this.reportInfoType =
-      config.get<string>("WECHAT_TRANSFER_REPORT_INFO_TYPE") ?? "";
-    this.reportInfoContent =
-      config.get<string>("WECHAT_TRANSFER_REPORT_INFO_CONTENT") ?? "";
+    this.reportJobContent =
+      config.get<string>("WECHAT_TRANSFER_REPORT_JOB_CONTENT") ?? "";
+    this.reportPayContent =
+      config.get<string>("WECHAT_TRANSFER_REPORT_PAY_CONTENT") ?? "";
     this.notifyUrl = config.get<string>("WECHAT_TRANSFER_NOTIFY_URL") ?? "";
   }
 
@@ -205,12 +205,11 @@ export class WechatTransferV3Client implements WechatTransferPort {
       appid: this.appId,
       out_bill_no: input.outBillNo,
       transfer_scene_id: this.sceneId,
-      // 微信文档：必填。内容须与商户平台该转账场景的报备要求一致（ops 配置）
+      // 微信文档（佣金报酬 1005）：必填且固定传两条，info_type 分别为「岗位类型」「报酬说明」，
+      // info_content 由 ops 配置（≤32 字）。仅 info_content 可自定义。
       transfer_scene_report_infos: [
-        {
-          info_type: this.reportInfoType,
-          info_content: this.reportInfoContent,
-        },
+        { info_type: "岗位类型", info_content: this.reportJobContent },
+        { info_type: "报酬说明", info_content: this.reportPayContent },
       ],
       openid: input.openid,
       transfer_amount: input.amountCents,
