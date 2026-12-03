@@ -156,6 +156,11 @@ if [[ "$(grep -c '"80:80"' "$ROOT/deploy/docker-compose.yml")" -ne 1 ]]; then
   fail "port 80 must be published only by caddy"
 fi
 grep -q '"127.0.0.1:5432:5432"' "$ROOT/deploy/docker-compose.yml" || fail "postgres must publish loopback 5432"
+grep -q 'x-logging: &default-logging' "$ROOT/deploy/docker-compose.yml" || fail "compose x-logging anchor missing"
+grep -q 'driver: journald' "$ROOT/deploy/docker-compose.yml" || fail "compose logging driver must be journald"
+if [[ "$(grep -c 'logging: \*default-logging' "$ROOT/deploy/docker-compose.yml")" -ne 4 ]]; then
+  fail "all four services must use *default-logging"
+fi
 if grep -q '"5432:5432"' "$ROOT/deploy/docker-compose.yml"; then
   fail "postgres must not publish 5432 on all interfaces"
 fi

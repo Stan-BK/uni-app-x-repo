@@ -151,6 +151,7 @@ API_IMAGE=crpi-zpeirnr1a18s4043-vpc.cn-shenzhen.personal.cr.aliyuncs.com/juyouu/
 ./deploy/ctl.sh maintenance on|off|status
 ./deploy/ctl.sh health             # 维护状态 + compose ps + 公网探活
 ./deploy/ctl.sh certs              # 导出已签发的证书和私钥（需 CADDY_DOMAIN）
+journalctl CONTAINER_NAME=<容器名> --since "1 hour ago"   # 容器日志（journald，保留 30 天，见第 16 节）
 ```
 
 可选环境变量：`PUBLIC_PROBE_BASE`（未设置时，无域名用 `http://127.0.0.1`，有域名用 `https://<CADDY_DOMAIN>`）、`WAIT_TIMEOUT_SEC`（默认 300，也用于等待证书签发）。
@@ -357,3 +358,43 @@ pnpm --filter @activity/admin build
 2. 上线前须在商户平台完成：开通「商家转账」、申请转账场景并填写报备信息、配置 `notify_url`；并确保商户号余额充足（不足时单据会停留在 `ACCEPTED` / `PROCESSING`，需运维关注）。
 3. 每次修改 `deploy/.env` 后执行 `./deploy/ctl.sh release` 使 `api` 容器重新加载环境变量。
 4. 真实转账、回调与 24 小时过期退回须在测试商户号上**人工验收**后才视为上线完成，见设计规格 §11。
+
+## 16. 容器日志（journald）
+
+Compose 的 `postgres`、`api`、`nginx`、`caddy` 使用 `journald` 日志驱动，日志由宿主机 systemd-journald 保存。容器删除、`down`、重建、服务器重启后日志仍可查，保留 30 天。设计见 [容器日志保留设计](./superpowers/specs/2026-12-03-container-log-retention-design.md)。
+
+### 16.1 宿主机前置（部署前执行一次）
+
+```bash
+sudo mkdir -p /var/log/journal
+sudo systemd-tmpfiles --create --prefix /var/log/journal
+sudo mkdir -p /etc/systemd/journald.conf.d
+sudo tee /etc/systemd/journald.conf.d/activity.conf >/dev/null <<'EOF'
+[Journal]
+Storage=persistent
+MaxRetentionSec=30day
+EOF
+sudo systemctl restart systemd-journald
+```
+
+`/var/log/journal` 不存在时 journald 只存内存，重启后丢失。
+
+### 16.2 生效
+
+修改 compose 后需要重建容器，建议放在维护窗口内：
+
+```bash
+./deploy/ctl.sh maintenance on
+./deploy/ctl.sh up
+./deploy/ctl.sh maintenance off
+```
+
+重建前容器里的旧日志（`json-file`）会随旧容器删除而消失，之后的日志由 journald 保留。
+
+### 16.3 查看
+
+```bash
+docker ps --format '{{.Names}}'                                  # 查容器名
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env logs -f api
+journalctl CONTAINER_NAME=<容器名> -f
+```
