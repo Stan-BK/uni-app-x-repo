@@ -2,12 +2,41 @@ import { WithdrawalErrorCode } from "@activity/shared";
 import { WithdrawalStatus } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 import {
+  isDefinitiveWechatRejection,
   isNotFoundAfterCreate,
   isTerminalWithdrawalStatus,
   mapWechatTransferState,
   newOutBillNo,
   validateWithdrawAmount,
 } from "./withdrawal.rules";
+
+describe("isDefinitiveWechatRejection", () => {
+  it.each([400, 401, 403, 404, 429])("treats HTTP %s as rejection", (status) => {
+    expect(
+      isDefinitiveWechatRejection(
+        Object.assign(new Error("x"), { wechatHttpStatus: status }),
+      ),
+    ).toBe(true);
+  });
+
+  it.each([408, 500, 502, 503])(
+    "treats HTTP %s as ambiguous (not a rejection)",
+    (status) => {
+      expect(
+        isDefinitiveWechatRejection(
+          Object.assign(new Error("x"), { wechatHttpStatus: status }),
+        ),
+      ).toBe(false);
+    },
+  );
+
+  it("treats network errors and errors without status as ambiguous", () => {
+    expect(isDefinitiveWechatRejection(new Error("fetch failed"))).toBe(false);
+    expect(isDefinitiveWechatRejection(new Error("WECHAT_HTTP_500"))).toBe(false);
+    expect(isDefinitiveWechatRejection(undefined)).toBe(false);
+    expect(isDefinitiveWechatRejection(null)).toBe(false);
+  });
+});
 
 describe("validateWithdrawAmount", () => {
   it("rejects zero and negative amounts", () => {

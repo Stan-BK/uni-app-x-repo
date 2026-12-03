@@ -224,6 +224,121 @@ describeDb("WithdrawalsService", () => {
     expect(account.availableCents).toBe(4000);
   });
 
+  /** 模拟微信对创建请求返回明确的 HTTP 错误；storeBill 为真时微信其实已受理 */
+  function rejectingCreatePort(
+    status: number,
+    { storeBill = false }: { storeBill?: boolean } = {},
+  ) {
+    const port = new FakeWechatTransfer();
+    port.createBill = async () => {
+      throw Object.assign(new Error("INVALID_REQUEST: 参数错误"), {
+        wechatCode: "INVALID_REQUEST",
+        wechatHttpStatus: status,
+      });
+    };
+    if (storeBill) {
+      // 微信其实已受理：查单可查到单。单号须唯一（transferBillNo 有唯一约束，
+      // FakeWechatTransfer 的单号按实例递增，跨用例会冲突）
+      port.queryByOutBillNo = async () => ({
+        found: true,
+        transferBillNo: `tb-${randomUUID()}`,
+        state: "WAIT_USER_CONFIRM",
+        failReason: null,
+      });
+    }
+    return port;
+  }
+
+  it("fails and refunds at once when WeChat rejects create with 4xx and query finds nothing", async () => {
+    const user = await newUser(5000);
+    const svc = serviceWith(rejectingCreatePort(400));
+
+    const item = await svc.create(
+      user.id,
+      { amountCents: 1000, requestId: randomUUID() },
+      now,
+    );
+
+    expect(item.status).toBe(WithdrawalStatus.failed);
+    const after = await prisma.withdrawal.findUniqueOrThrow({
+      where: { id: item.id },
+    });
+    expect(after.failReason).toBe("WECHAT_REJECTED_ON_CREATE");
+    expect(after.finishedAt).toEqual(now);
+    expect(await prisma.ledgerEntry.count({ where: refundWhere(item.id) })).toBe(1);
+    const account = await prisma.walletAccount.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(account.availableCents).toBe(5000);
+  });
+
+  it("follows the query result when WeChat reports 4xx but the bill exists", async () => {
+    const user = await newUser(5000);
+    const svc = serviceWith(rejectingCreatePort(400, { storeBill: true }));
+
+    const item = await svc.create(
+      user.id,
+      { amountCents: 1000, requestId: randomUUID() },
+      now,
+    );
+
+    expect(item.status).toBe(WithdrawalStatus.transferring);
+    expect(await prisma.ledgerEntry.count({ where: refundWhere(item.id) })).toBe(0);
+    const account = await prisma.walletAccount.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(account.availableCents).toBe(4000);
+  });
+
+  it("keeps creating when the follow-up query also fails (e.g. IP still not allowed)", async () => {
+    const user = await newUser(5000);
+    const port = rejectingCreatePort(400);
+    port.queryByOutBillNo = async () => {
+      throw Object.assign(new Error("INVALID_REQUEST: 此IP地址不允许调用接口"), {
+        wechatHttpStatus: 400,
+      });
+    };
+
+    const item = await serviceWith(port).create(
+      user.id,
+      { amountCents: 1000, requestId: randomUUID() },
+      now,
+    );
+
+    expect(item.status).toBe(WithdrawalStatus.creating);
+    expect(await prisma.ledgerEntry.count({ where: refundWhere(item.id) })).toBe(0);
+    const account = await prisma.walletAccount.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(account.availableCents).toBe(4000);
+  });
+
+  it.each([500, 408])(
+    "does not query or fail fast on ambiguous create HTTP %s",
+    async (status) => {
+      const user = await newUser(5000);
+      const port = rejectingCreatePort(status);
+      let queried = false;
+      port.queryByOutBillNo = async () => {
+        queried = true;
+        return { found: false };
+      };
+
+      const item = await serviceWith(port).create(
+        user.id,
+        { amountCents: 1000, requestId: randomUUID() },
+        now,
+      );
+
+      expect(item.status).toBe(WithdrawalStatus.creating);
+      expect(queried).toBe(false);
+      const account = await prisma.walletAccount.findUniqueOrThrow({
+        where: { userId: user.id },
+      });
+      expect(account.availableCents).toBe(4000);
+    },
+  );
+
   async function createWaiting(userBalance = 5000, amountCents = 1000) {
     const user = await newUser(userBalance);
     const created = await service.create(

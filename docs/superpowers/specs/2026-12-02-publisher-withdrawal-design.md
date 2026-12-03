@@ -129,6 +129,8 @@ model Withdrawal {
 - 回调：`POST /payments/wechat/transfer-notify`，验签 → 解密 → 取 `out_bill_no` → 调用 `syncOne(outBillNo)`，内部查单后更新。返回 200；验签失败返回 4xx。
 - 扫描器：每分钟，取 `creating` 与 `transferring` 的提现单（每次最多 50 条），逐笔查单并同步。
 - `creating` 查不到单时：自创建起 **1 小时**内继续等待；超过则置 `failed`，`failReason = NOT_FOUND_AFTER_CREATE`，并输出告警日志。
+- **明确拒绝即时核对（2026-12-03 修订）：** 创建接口返回 HTTP 4xx（400–499，不含 408）时，微信未受理。立即查单一次：查不到则置 `failed`，`failReason = WECHAT_REJECTED_ON_CREATE`，在同一事务内退回余额；查到则按查单结果迁移。超时、网络错误、5xx 不适用本条，仍按上面的 1 小时规则处理。
+  - 注意：若白名单仍未放行，立即查单同样会被拒，此时单据保持 `creating`，由扫描器在放行后处理。
 - 微信回调与扫描可能并发：以 `outBillNo` 行锁 + 状态条件更新保证只迁移一次。
 
 ### 6.4 发起失败后的重试

@@ -24,14 +24,17 @@ import {
 import { PrismaService } from "../prisma/prisma.service";
 import {
   WECHAT_TRANSFER_PORT,
+  type QueryTransferBillResult,
   type WechatTransferPort,
 } from "./wechat-transfer.port";
 import {
+  isDefinitiveWechatRejection,
   isNotFoundAfterCreate,
   isTerminalWithdrawalStatus,
   mapWechatTransferState,
   newOutBillNo,
   validateWithdrawAmount,
+  WECHAT_REJECTED_ON_CREATE,
 } from "./withdrawal.rules";
 
 function newCuid(): string {
@@ -177,7 +180,49 @@ export class WithdrawalsService {
         `withdrawal createBill not confirmed, keep creating outBillNo=${row.outBillNo}`,
         error instanceof Error ? error.stack : String(error),
       );
+      if (isDefinitiveWechatRejection(error)) {
+        await this.settleRejectedCreate(row, now);
+      }
     }
+  }
+
+  /**
+   * 微信明确拒绝创建（HTTP 4xx）：立即按商户单号查单一次。
+   * 查不到即失败并退款；查到则以查单结果为准；查单本身失败（如白名单仍未放行）保持 creating，交给扫描器。
+   */
+  private async settleRejectedCreate(row: Withdrawal, now: Date): Promise<void> {
+    let query: QueryTransferBillResult;
+    try {
+      query = await this.transferPort.queryByOutBillNo(row.outBillNo);
+    } catch (error) {
+      this.logger.warn(
+        `withdrawal rejected on create but query failed, keep creating outBillNo=${row.outBillNo}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      return;
+    }
+    if (!query.found) {
+      this.logger.warn(
+        `withdrawal rejected by wechat on create outBillNo=${row.outBillNo}, refunding`,
+      );
+      await this.finish(
+        row.id,
+        "failed",
+        { failReason: WECHAT_REJECTED_ON_CREATE },
+        now,
+        [WithdrawalStatus.creating],
+      );
+      return;
+    }
+    await this.applyWechatState(
+      row.id,
+      {
+        transferBillNo: query.transferBillNo,
+        state: query.state,
+        failReason: query.failReason,
+      },
+      now,
+    );
   }
 
   /** 锁定（不存在则创建）用户钱包行，返回当前余额 */

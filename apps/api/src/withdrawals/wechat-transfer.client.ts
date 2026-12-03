@@ -92,10 +92,12 @@ export function buildWechatError(status: number, text: string): Error {
     wechatCode?: string;
     wechatMessage?: string;
     wechatField?: string;
+    wechatHttpStatus?: number;
   };
   err.wechatCode = code;
   err.wechatMessage = message;
   err.wechatField = field;
+  err.wechatHttpStatus = status;
   return err;
 }
 

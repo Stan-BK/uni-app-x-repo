@@ -56,6 +56,21 @@ export function isNotFoundAfterCreate(createdAt: Date, now: Date): boolean {
   return now.getTime() - createdAt.getTime() >= NOT_FOUND_WINDOW_MS;
 }
 
+/** 创建被微信明确拒绝（未受理）时写入 failReason（ADR-0020 修订 2026-12-03） */
+export const WECHAT_REJECTED_ON_CREATE = "WECHAT_REJECTED_ON_CREATE";
+
+/**
+ * 微信返回 HTTP 4xx 业务错误即视为未受理；408 为请求超时，语义不确定，不算明确拒绝。
+ * 超时、网络错误、5xx 均不属于此类，仍按查单窗口处理。
+ */
+export function isDefinitiveWechatRejection(error: unknown): boolean {
+  const status = (error as { wechatHttpStatus?: unknown } | null)
+    ?.wechatHttpStatus;
+  return (
+    typeof status === "number" && status >= 400 && status < 500 && status !== 408
+  );
+}
+
 /** 商户单号：字母数字，26 位，创建后固定 */
 export function newOutBillNo(): string {
   return `WD${randomBytes(12).toString("hex")}`;

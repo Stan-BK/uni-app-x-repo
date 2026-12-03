@@ -233,6 +233,7 @@ describe("WechatTransferV3Client.createBill", () => {
       wechatCode: "INVALID_REQUEST",
       wechatMessage: "参数错误",
       wechatField: "transfer_scene_report_infos",
+      wechatHttpStatus: 400,
     });
   });
 
