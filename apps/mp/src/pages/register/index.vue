@@ -29,17 +29,6 @@
 
       <view class="form">
         <view class="field">
-          <text class="label">姓名</text>
-          <input
-            v-model="name"
-            class="input"
-            type="text"
-            maxlength="32"
-            placeholder="请输入真实姓名"
-            placeholder-class="placeholder"
-          />
-        </view>
-        <view class="field">
           <text class="label">手机号</text>
           <input
             v-model="phone"
@@ -95,7 +84,6 @@ const user = useUserStore();
 const activity = ref<PublicActivity | null>(null);
 const activityId = ref("");
 const bannerBroken = ref(false);
-const name = ref("");
 const phone = ref("");
 const loading = ref(true);
 const submitting = ref(false);
@@ -116,9 +104,7 @@ function formatTime(iso?: string | null) {
 }
 
 function validate(): string | null {
-  const n = name.value.trim();
   const p = phone.value.trim();
-  if (!n) return "请填写姓名";
   if (!PHONE_PATTERN.test(p)) return "请填写 11 位手机号";
   return null;
 }
@@ -182,7 +168,6 @@ async function applyPrefill() {
   } catch {
     return;
   }
-  if (!name.value.trim() && user.me?.realName) name.value = user.me.realName;
   if (!phone.value.trim() && user.me?.phone) phone.value = user.me.phone;
   didPrefill = true;
 }
@@ -204,7 +189,7 @@ onShow(() => {
 
 async function afterRegistrationSuccess(
   result: { alreadyRegistered: boolean },
-  submitted: { name: string; phone: string },
+  submitted: { phone: string },
 ) {
   if (
     !result.alreadyRegistered &&
@@ -212,14 +197,13 @@ async function afterRegistrationSuccess(
   ) {
     const res = await uni.showModal({
       title: "报名成功",
-      content: "是否将本次填写的姓名和手机号保存为下次预填？",
+      content: "是否将本次填写的手机号保存为下次预填？",
       confirmText: "保存",
       cancelText: "不了",
     });
     if (res.confirm) {
       try {
         await user.updateProfile({
-          realName: submitted.name,
           phone: submitted.phone,
         });
       } catch (e) {
@@ -253,10 +237,7 @@ async function onSubmit() {
     return;
   }
 
-  const submitted = {
-    name: name.value.trim(),
-    phone: phone.value.trim(),
-  };
+  const submitted = { phone: phone.value.trim() };
 
   try {
     await requestRegistrationSubscribe();

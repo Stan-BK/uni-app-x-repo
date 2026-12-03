@@ -535,7 +535,6 @@ async function continuePayment() {
   try {
     const outcome = await payExistingRegistration({
       activityId: a.id,
-      name: reg.name,
       phone: reg.phone,
     });
     markMinePageDirty();

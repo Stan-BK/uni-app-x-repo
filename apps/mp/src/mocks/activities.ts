@@ -30,7 +30,6 @@ export interface Registration {
   id: string
   activityId: string
   activityTitle: string
-  name: string
   phone: string
   status: RegistrationStatus
   statusLabel: string
@@ -148,7 +147,6 @@ let mockRegistrations: Registration[] = [
     id: 'reg-001',
     activityId: 'act-001',
     activityTitle: '周末城市徒步 · 滨江线',
-    name: '陈晓',
     phone: '138****1201',
     status: 'confirmed',
     statusLabel: REGISTRATION_STATUS_LABEL.confirmed,
@@ -158,7 +156,6 @@ let mockRegistrations: Registration[] = [
     id: 'reg-002',
     activityId: 'act-002',
     activityTitle: '咖啡品鉴工作坊',
-    name: '陈晓',
     phone: '138****1201',
     status: 'pending',
     statusLabel: REGISTRATION_STATUS_LABEL.pending,
@@ -168,7 +165,6 @@ let mockRegistrations: Registration[] = [
     id: 'reg-003',
     activityId: 'act-003',
     activityTitle: '夜跑打卡 · 奥体环线',
-    name: '陈晓',
     phone: '138****1201',
     status: 'waitlist',
     statusLabel: REGISTRATION_STATUS_LABEL.waitlist,
@@ -190,7 +186,6 @@ export function listRegistrations(): Registration[] {
 
 export function submitRegistration(input: {
   activityId: string
-  name: string
   phone: string
 }): Registration {
   const activity = getActivityById(input.activityId)
@@ -204,7 +199,6 @@ export function submitRegistration(input: {
     id: `reg-${Date.now()}`,
     activityId: input.activityId,
     activityTitle: activity?.title ?? '未知活动',
-    name: input.name.trim(),
     phone: input.phone.trim(),
     status,
     statusLabel: REGISTRATION_STATUS_LABEL[status],

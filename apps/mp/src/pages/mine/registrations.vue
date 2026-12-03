@@ -257,7 +257,6 @@ async function onPay(item: Registration) {
   try {
     const outcome = await payExistingRegistration({
       activityId: item.activityId,
-      name: item.name,
       phone: item.phone,
     });
     uni.showToast(toastForPayOutcome(outcome));
