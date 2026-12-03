@@ -10,8 +10,9 @@
     <view class="stage">
       <swiper
         class="deck"
-        circular
-        autoplay
+        :circular="canSlide"
+        :autoplay="canSlide"
+        :disable-touch="!canSlide"
         :interval="4200"
         @change="onChange"
       >
@@ -29,7 +30,7 @@
           </view>
         </swiper-item>
       </swiper>
-      <view class="dots">
+      <view v-if="canSlide" class="dots">
         <view
           v-for="(card, i) in deck"
           :key="`${card.key}-dot`"
@@ -67,6 +68,8 @@ const deck = computed<HotCard[]>(() =>
     coverUrl: item.coverUrl?.trim() || undefined,
   })),
 );
+
+const canSlide = computed(() => deck.value.length > 1);
 
 function onChange(e: { detail: { current: number } }) {
   current.value = e.detail.current;

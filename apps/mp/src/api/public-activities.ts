@@ -69,7 +69,7 @@ export function getPublicActivity(id: string) {
   });
 }
 
-/** 报名人数最多的在办活动，至多 3 条；端上满 3 条才展示 */
+/** 报名人数最多的在办活动，至多 3 条；端上至少 1 条即展示 */
 export function listHotPublicActivities() {
   return request<PublicActivity[]>("/public/activities/hot", { auth: false });
 }
