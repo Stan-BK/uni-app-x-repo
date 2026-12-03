@@ -22,6 +22,12 @@ import {
   type RegistrationCancelHook,
 } from "./registration-cancel.hook";
 
+function truncateToMinute(value: string): Date {
+  const date = new Date(value);
+  date.setUTCSeconds(0, 0);
+  return date;
+}
+
 @Injectable()
 export class ActivitiesService {
   constructor(
@@ -107,10 +113,18 @@ export class ActivitiesService {
         ? { description: dto.description }
         : {}),
       ...(dto.rules !== undefined ? { rules: dto.rules } : {}),
-      ...(dto.startAt !== undefined ? { startAt: new Date(dto.startAt) } : {}),
-      ...(dto.endAt !== undefined ? { endAt: new Date(dto.endAt) } : {}),
+      ...(dto.startAt !== undefined
+        ? { startAt: truncateToMinute(dto.startAt) }
+        : {}),
+      ...(dto.endAt !== undefined
+        ? { endAt: truncateToMinute(dto.endAt) }
+        : {}),
       ...(dto.registrationDeadlineAt !== undefined
-        ? { registrationDeadlineAt: new Date(dto.registrationDeadlineAt) }
+        ? {
+            registrationDeadlineAt: truncateToMinute(
+              dto.registrationDeadlineAt,
+            ),
+          }
         : {}),
       ...(dto.allowUserCancel !== undefined
         ? { allowUserCancel: dto.allowUserCancel }

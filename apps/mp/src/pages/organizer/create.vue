@@ -105,6 +105,7 @@
             v-model="form.startAt"
             type="datetime"
             return-type="string"
+            hide-second
             :clear-icon="true"
           />
         </uni-forms-item>
@@ -114,6 +115,7 @@
             v-model="form.endAt"
             type="datetime"
             return-type="string"
+            hide-second
             :clear-icon="true"
           />
         </uni-forms-item>
@@ -123,6 +125,7 @@
             v-model="form.registrationDeadlineAt"
             type="datetime"
             return-type="string"
+            hide-second
             :clear-icon="true"
           />
           <text class="field-hint">不填则默认为活动结束时间</text>
@@ -405,15 +408,22 @@ async function chooseCover() {
 function parseLocalDateTime(value: string): Date | null {
   const t = value.trim();
   if (!t) return null;
-  // uni-datetime-picker string: "YYYY-MM-DD HH:mm:ss" or "YYYY-MM-DD"
+  // uni-datetime-picker string: "YYYY-MM-DD HH:mm:ss", "YYYY-MM-DD HH:mm", or "YYYY-MM-DD"
   const normalized = t.includes("T") ? t : t.replace(/-/g, "/");
   const d = new Date(normalized);
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+function atLocalMinute(value: string): Date | null {
+  const d = parseLocalDateTime(value);
+  if (!d) return null;
+  d.setSeconds(0, 0);
+  return d;
+}
+
 function toIsoOrEmpty(value: string): string | undefined {
   if (!value?.trim()) return undefined;
-  const d = parseLocalDateTime(value);
+  const d = atLocalMinute(value);
   if (!d) throw new Error(`时间格式无效：${value}`);
   return d.toISOString();
 }
@@ -423,7 +433,7 @@ function formatLocalDateTime(iso: string | null | undefined): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
 }
 
 const rules = {
@@ -449,8 +459,8 @@ const rules = {
           data: { startAt?: string },
           callback: (err?: string) => void,
         ) => {
-          const end = parseLocalDateTime(value || "");
-          const start = parseLocalDateTime(data.startAt || "");
+          const end = atLocalMinute(value || "");
+          const start = atLocalMinute(data.startAt || "");
           if (end && start && end <= start) {
             callback("结束时间必须晚于开始时间");
             return;
@@ -473,8 +483,8 @@ const rules = {
             callback();
             return;
           }
-          const deadline = parseLocalDateTime(value);
-          const end = parseLocalDateTime(data.endAt || "");
+          const deadline = atLocalMinute(value);
+          const end = atLocalMinute(data.endAt || "");
           if (deadline && end && deadline > end) {
             callback("报名截止不能晚于结束时间");
             return;

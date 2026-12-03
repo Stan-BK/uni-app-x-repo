@@ -2,7 +2,7 @@
 
 - **状态：** Implemented
 - **日期：** 2026-10-19
-- **修订：** 2026-10-20 起活动归属 `User`（`ownerUserId`），发布权见 [ADR-0011](./0011-default-publish-permission.md)；2026-10-22 明确已发布不可直接改内容，须先退回草稿；2026-12-02 退回草稿 / 取消活动经由中间态 `closing`（退款中）再落最终态，见 [ADR-0019](./0019-activity-closing-state.md)，枚举增为 `draft | published | closing | cancelled | removed | ended`；2026-12-02 报名截止默认等于 `endAt`，且须 `registrationDeadlineAt ≤ endAt`，见 [报名截止对齐结束时间](../superpowers/specs/2026-12-02-registration-deadline-end-time-design.md)。
+- **修订：** 2026-10-20 起活动归属 `User`（`ownerUserId`），发布权见 [ADR-0011](./0011-default-publish-permission.md)；2026-10-22 明确已发布不可直接改内容，须先退回草稿；2026-12-02 退回草稿 / 取消活动经由中间态 `closing`（退款中）再落最终态，见 [ADR-0019](./0019-activity-closing-state.md)，枚举增为 `draft | published | closing | cancelled | removed | ended`；2026-12-02 报名截止默认等于 `endAt`，且须 `registrationDeadlineAt ≤ endAt`，见 [报名截止对齐结束时间](../superpowers/specs/2026-12-02-registration-deadline-end-time-design.md)。2026-12-03 创建/更新写入 `startAt`、`endAt`、`registrationDeadlineAt` 时秒和毫秒归零，见 [活动时间精确到分](../superpowers/specs/2026-12-03-activity-time-minute-precision-design.md)。
 - **关联：** roadmap P0-2、PRD AT-ACT（修订）、ADR-0003（登录）、ADR-0011（发布权）、ADR-0004；支付另见未来支付 ADR / backend-ops 阶段 C
 - **设计规格：** [docs/superpowers/specs/2026-10-19-p0-2-activity-domain-design.md](../superpowers/specs/2026-10-19-p0-2-activity-domain-design.md)
 
