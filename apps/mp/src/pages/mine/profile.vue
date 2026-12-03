@@ -67,23 +67,6 @@
 
       <view class="row">
         <view class="field-label-wrap">
-          <text class="field-label">报名姓名</text>
-        </view>
-        <input
-          class="field-input"
-          :value="draftRealName"
-          maxlength="32"
-          placeholder="用于报名预填"
-          placeholder-class="placeholder"
-          @input="onRealNameInput"
-          @blur="onRealNameCommit"
-          @confirm="onRealNameCommit"
-        />
-        <view class="edit-ico" />
-      </view>
-
-      <view class="row">
-        <view class="field-label-wrap">
           <text class="field-label">手机号</text>
         </view>
         <input
@@ -99,7 +82,7 @@
         />
         <view class="edit-ico" />
       </view>
-      <text class="hint">用于下次报名预填。活动主办看到的是当次报名快照。</text>
+      <text class="hint">用于下次报名预填。活动主办看到的是当次报名手机号。</text>
 
       <view class="row row-last">
         <text class="field-label">发布权限</text>
@@ -130,7 +113,6 @@ import { ApiError } from "@/utils/request";
 
 const user = useUserStore();
 const draftNickname = ref("");
-const draftRealName = ref("");
 const draftPhone = ref("");
 const avatarPreview = ref("");
 const saving = ref(false);
@@ -161,7 +143,6 @@ onLoad((query) => {
 
 function syncFromStore() {
   draftNickname.value = user.me?.nickname ?? "";
-  draftRealName.value = user.me?.realName ?? "";
   draftPhone.value = user.me?.phone ?? "";
   avatarPreview.value = user.me?.avatarUrl ?? "";
 }
@@ -189,27 +170,6 @@ async function onNicknameCommit() {
   saving.value = true;
   try {
     await user.updateProfile({ nickname: next || null });
-    loadGen += 1;
-    syncFromStore();
-  } catch (e) {
-    uni.showToast({ title: errMessage(e), icon: "none" });
-  } finally {
-    saving.value = false;
-  }
-}
-
-function onRealNameInput(e: Event) {
-  draftRealName.value = inputDetailValue(e);
-}
-
-async function onRealNameCommit() {
-  if (!user.isLoggedIn || saving.value) return;
-  const next = draftRealName.value.trim();
-  const prev = (user.me?.realName ?? "").trim();
-  if (next === prev) return;
-  saving.value = true;
-  try {
-    await user.updateProfile({ realName: next || null });
     loadGen += 1;
     syncFromStore();
   } catch (e) {
