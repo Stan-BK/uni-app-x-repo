@@ -567,7 +567,7 @@ export class RegistrationsService {
         cancelledAt: row.cancelledAt?.toISOString() ?? null,
         checkedInAt: row.checkedInAt?.toISOString() ?? null,
         checkedInByUserId: row.checkedInByUserId ?? null,
-        nickname: row.user.nickname?.trim() || row.name || "用户",
+        nickname: row.user.nickname?.trim() || "用户",
         avatarUrl: row.user.avatarUrl,
       })),
       total,

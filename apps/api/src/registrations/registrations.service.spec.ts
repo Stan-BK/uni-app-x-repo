@@ -1481,6 +1481,35 @@ describe("RegistrationsService", () => {
     });
   });
 
+  it("listForOwner uses 用户 when the profile nickname is blank", async () => {
+    prisma.activity.findUnique.mockResolvedValue({
+      id: "act1",
+      ownerUserId: "u1",
+    });
+    prisma.registration.findMany.mockResolvedValue([
+      {
+        id: "r1",
+        activityId: "act1",
+        userId: "u2",
+        name: "张三",
+        phone: "13800138000",
+        status: RegistrationStatus.confirmed,
+        cancelledAt: null,
+        createdAt: new Date("2026-10-01T00:00:00.000Z"),
+        updatedAt: new Date("2026-10-01T00:00:00.000Z"),
+        user: { nickname: "   ", avatarUrl: null },
+      },
+    ]);
+    prisma.registration.count.mockResolvedValue(1);
+
+    const res = await service.listForOwner("u1", "act1", {});
+
+    expect(res.items[0]).toMatchObject({
+      name: "张三",
+      nickname: "用户",
+    });
+  });
+
   describe("listForOwner checkedIn filter and counts", () => {
     const checkedAt = new Date("2026-10-02T08:00:00.000Z");
     const ownerRow = (over: Record<string, unknown> = {}) => ({
