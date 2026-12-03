@@ -39,6 +39,8 @@ reset_logs() {
   unset PUBLIC_PROBE_BASE || true
   unset ADMIN_DIST_DIR || true
   unset ADMIN_DIST_PRODUCTION_DIR || true
+  unset NGINX_PUBLIC_DIR || true
+  unset NGINX_PUBLIC_PRODUCTION_DIR || true
   DEPLOY_MODE=""
   RESOLVED_API_IMAGE=""
 }
@@ -168,6 +170,13 @@ grep -q 'rewrite ^ /admin/index.html last;' "$ROOT/deploy/nginx/default.conf" ||
 grep -q '^ADMIN_DIST_DIR=$' "$ROOT/deploy/.env.example" || fail ".env.example must document empty ADMIN_DIST_DIR"
 printf '%s\n' "$ORIGINAL_COMPOSE" | grep -q 'resolve_admin_dist' || fail "compose must resolve ADMIN_DIST_DIR"
 [[ -f "$ROOT/deploy/admin-dist/.gitkeep" ]] || fail "local admin dist placeholder missing"
+grep -q 'NGINX_PUBLIC_DIR:-/opt/activity/nginx-public' "$ROOT/deploy/docker-compose.yml" || fail "nginx public default missing"
+grep -q '/usr/share/nginx/html/public:ro' "$ROOT/deploy/docker-compose.yml" || fail "nginx public mount target missing"
+grep -Fq 'location ~ ^/[A-Za-z0-9._-]+\.(html|txt)$ {' "$ROOT/deploy/nginx/default.conf" || fail "nginx must serve root verify files"
+grep -q 'root /usr/share/nginx/html/public;' "$ROOT/deploy/nginx/default.conf" || fail "nginx public root missing"
+grep -q '^NGINX_PUBLIC_DIR=$' "$ROOT/deploy/.env.example" || fail ".env.example must document empty NGINX_PUBLIC_DIR"
+printf '%s\n' "$ORIGINAL_COMPOSE" | grep -q 'resolve_nginx_public' || fail "compose must resolve NGINX_PUBLIC_DIR"
+[[ -f "$ROOT/deploy/nginx-public/.gitkeep" ]] || fail "local nginx public placeholder missing"
 
 reset_logs
 write_env "CADDY_DOMAIN="
@@ -245,5 +254,48 @@ export ADMIN_DIST_PRODUCTION_DIR="$TMP/missing-prod-admin"
 resolve_admin_dist
 assert_eq "$ADMIN_DIST_DIR" "$ROOT/deploy/admin-dist" "missing production dir uses deploy/admin-dist"
 [[ -d "$ROOT/deploy/admin-dist" ]] || fail "fallback directory was not created"
+
+# --- nginx public mount selection ---
+
+reset_logs
+write_env "NGINX_PUBLIC_DIR="
+NGINX_PUBLIC_DIR="/tmp/custom-nginx-public"
+export NGINX_PUBLIC_PRODUCTION_DIR="$TMP/missing-prod-nginx-public"
+resolve_nginx_public
+assert_eq "$NGINX_PUBLIC_DIR" "/tmp/custom-nginx-public" "shell NGINX_PUBLIC_DIR wins"
+
+reset_logs
+write_env "NGINX_PUBLIC_DIR=/from-file"
+NGINX_PUBLIC_DIR=""
+export NGINX_PUBLIC_PRODUCTION_DIR="$TMP/missing-prod-nginx-public"
+resolve_nginx_public
+assert_eq "$NGINX_PUBLIC_DIR" "$ROOT/deploy/nginx-public" "empty shell ignores file and falls back"
+
+reset_logs
+write_env 'NGINX_PUBLIC_DIR=/srv/nginx-public'
+export NGINX_PUBLIC_PRODUCTION_DIR="$TMP/missing-prod-nginx-public"
+resolve_nginx_public
+assert_eq "$NGINX_PUBLIC_DIR" "/srv/nginx-public" "env file NGINX_PUBLIC_DIR"
+
+reset_logs
+write_env "API_IMAGE="
+mkdir -p "$TMP/prod-nginx-public"
+export NGINX_PUBLIC_PRODUCTION_DIR="$TMP/prod-nginx-public"
+resolve_nginx_public
+assert_eq "$NGINX_PUBLIC_DIR" "$TMP/prod-nginx-public" "existing production dir"
+
+reset_logs
+write_env "NGINX_PUBLIC_DIR=./nginx-public"
+mkdir -p "$TMP/prod-nginx-public"
+export NGINX_PUBLIC_PRODUCTION_DIR="$TMP/prod-nginx-public"
+resolve_nginx_public
+assert_eq "$NGINX_PUBLIC_DIR" "./nginx-public" "explicit relative path wins over production dir"
+
+reset_logs
+write_env "NGINX_PUBLIC_DIR="
+export NGINX_PUBLIC_PRODUCTION_DIR="$TMP/missing-prod-nginx-public"
+resolve_nginx_public
+assert_eq "$NGINX_PUBLIC_DIR" "$ROOT/deploy/nginx-public" "missing production dir uses deploy/nginx-public"
+[[ -d "$ROOT/deploy/nginx-public" ]] || fail "nginx public fallback directory was not created"
 
 echo "ctl.test.sh ok"
