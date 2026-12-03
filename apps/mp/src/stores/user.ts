@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { loginWithWeixin, useDevLoginCode } from "../adapters/auth";
-import { patchMe } from "../api/me";
+import { bindWeixinPhone as requestBindWeixinPhone, patchMe } from "../api/me";
 import { getUserToken, request, setUserToken } from "../utils/request";
 
 function initialToken(): string | null {
@@ -101,6 +101,11 @@ export const useUserStore = defineStore("user", {
       }
       await this.fetchMe();
       this.canPublishFlag = this.me?.canPublish ?? false;
+    },
+    async bindWeixinPhone(code: string) {
+      this.me = await requestBindWeixinPhone(code);
+      this.canPublishFlag = this.me?.canPublish ?? false;
+      return this.me;
     },
     async updateProfile(patch: {
       nickname?: string | null;

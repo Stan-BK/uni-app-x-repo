@@ -148,6 +148,20 @@
 
 ---
 
+## 微信获取手机号（报名 / 个人资料）
+
+**ADR：** [0022](./adr/0022-weixin-phone-number.md)（Implemented）  
+**设计：** [docs/superpowers/specs/2026-12-03-weixin-phone-number-design.md](./superpowers/specs/2026-12-03-weixin-phone-number-design.md)  
+**计划：** [docs/superpowers/plans/2026-12-03-weixin-phone-number.md](./superpowers/plans/2026-12-03-weixin-phone-number.md)
+
+- [x] `POST /me/phone/weixin`：用微信 code 换大陆手机号并写入 `User.phone`
+- [x] 微信端报名页、个人资料页去掉手填，改为授权获取 / 更换
+- [x] 开发旁路 `code=dev` 不请求微信
+
+**验收：** 见规格 §7。非微信端仍可手填。不改报名契约，不上 Redis。
+
+---
+
 ## P1-3 收费报名与结算入账
 
 **ADR：** [0014](./adr/0014-paid-registration-and-settlement.md)（Implemented）  

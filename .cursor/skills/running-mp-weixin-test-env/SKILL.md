@@ -141,7 +141,7 @@ VITE_AUTH_DEV_BYPASS=true
 
 只有用户明确要验证小程序页面时，才用 Computer Use 操作「微信开发者工具」，不要用浏览器冒充小程序。验证 Admin 时用浏览器打开 `http://127.0.0.1:5173/admin/`。
 
-开发旁路登录（小程序）：`code=dev`（两端 `AUTH_DEV_BYPASS` / `VITE_AUTH_DEV_BYPASS`）。Admin 走邮箱密码，不是微信登录。
+开发旁路登录（小程序）：`code=dev`（两端 `AUTH_DEV_BYPASS` / `VITE_AUTH_DEV_BYPASS`）。旁路打开时，报名页和个人资料页的「微信获取」提交 `code=dev`，不拉起微信手机号授权。Admin 走邮箱密码，不是微信登录。
 
 最小路径（小程序）：首页列表 → 详情 → 报名/取消 →「我的」。改过 `packages/shared` 枚举或增量编译看起来脏：停掉 `uni -p mp-weixin` 重编，并让用户「清缓存 → 全部清除」。
 

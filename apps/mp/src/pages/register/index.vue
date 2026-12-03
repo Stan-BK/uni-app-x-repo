@@ -30,6 +30,33 @@
       <view class="form">
         <view class="field">
           <text class="label">手机号</text>
+          <!-- #ifdef MP-WEIXIN -->
+          <view class="phone-line">
+            <text class="phone-text" :class="{ muted: !phone }">{{
+              phone || "尚未获取"
+            }}</text>
+            <button
+              v-if="devPhoneBind"
+              class="phone-btn"
+              hover-class="none"
+              :disabled="phoneBinding || submitting"
+              @click="onDevPhoneBind"
+            >
+              {{ phone ? "更换" : "微信获取" }}
+            </button>
+            <button
+              v-else
+              class="phone-btn"
+              open-type="getPhoneNumber"
+              hover-class="none"
+              :disabled="phoneBinding || submitting"
+              @getphonenumber="onGetPhoneNumber"
+            >
+              {{ phone ? "更换" : "微信获取" }}
+            </button>
+          </view>
+          <!-- #endif -->
+          <!-- #ifndef MP-WEIXIN -->
           <input
             v-model="phone"
             class="input"
@@ -38,6 +65,7 @@
             placeholder="请输入手机号"
             placeholder-class="placeholder"
           />
+          <!-- #endif -->
         </view>
         <text class="hint">{{
           isPaidActivity
@@ -63,6 +91,13 @@ import { computed, ref } from "vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import { PHONE_PATTERN } from "@activity/shared";
 import {
+  devPhoneBindCode,
+  phoneBindFailureToast,
+  shouldUseDevPhoneBind,
+  wechatPhoneAttempt,
+  type WechatPhoneDetail,
+} from "@/adapters/phone";
+import {
   getPublicActivity,
   type PublicActivity,
 } from "@/api/public-activities";
@@ -85,7 +120,9 @@ const activity = ref<PublicActivity | null>(null);
 const activityId = ref("");
 const bannerBroken = ref(false);
 const phone = ref("");
+const devPhoneBind = shouldUseDevPhoneBind();
 const loading = ref(true);
+const phoneBinding = ref(false);
 const submitting = ref(false);
 const errorMessage = ref("");
 let didPrefill = false;
@@ -105,8 +142,12 @@ function formatTime(iso?: string | null) {
 
 function validate(): string | null {
   const p = phone.value.trim();
-  if (!PHONE_PATTERN.test(p)) return "请填写 11 位手机号";
-  return null;
+  if (PHONE_PATTERN.test(p)) return null;
+  let message = "请填写 11 位手机号";
+  // #ifdef MP-WEIXIN
+  message = p ? "请重新获取微信手机号" : "请先获取微信手机号";
+  // #endif
+  return message;
 }
 
 function toastForError(err: unknown): string {
@@ -170,6 +211,41 @@ async function applyPrefill() {
   }
   if (!phone.value.trim() && user.me?.phone) phone.value = user.me.phone;
   didPrefill = true;
+}
+
+async function bindPhoneCode(code: string) {
+  if (!user.isLoggedIn) {
+    uni.showToast({ title: "请先登录", icon: "none" });
+    return;
+  }
+  if (phoneBinding.value || submitting.value) return;
+  phoneBinding.value = true;
+  try {
+    const me = await user.bindWeixinPhone(code);
+    phone.value = me?.phone ?? "";
+    didPrefill = true;
+  } catch (e) {
+    uni.showToast({ title: toastForError(e), icon: "none" });
+  } finally {
+    phoneBinding.value = false;
+  }
+}
+
+function onDevPhoneBind() {
+  void bindPhoneCode(devPhoneBindCode());
+}
+
+function onGetPhoneNumber(e: { detail?: WechatPhoneDetail }) {
+  const attempt = wechatPhoneAttempt(e.detail);
+  const failure = phoneBindFailureToast(attempt);
+  if (failure || !attempt.ok) {
+    uni.showToast({
+      title: failure ?? "获取微信手机号失败，请重试",
+      icon: "none",
+    });
+    return;
+  }
+  void bindPhoneCode(attempt.code);
 }
 
 onShow(() => {
@@ -434,6 +510,51 @@ async function onSubmit() {
   background: $ed-color-surface;
   border: 1rpx solid $ed-color-border;
   border-radius: $ed-radius-input;
+}
+
+.phone-line {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  min-height: 80rpx;
+  padding: 0 24rpx;
+  box-sizing: border-box;
+  background: $ed-color-surface;
+  border: 1rpx solid $ed-color-border;
+  border-radius: $ed-radius-input;
+}
+
+.phone-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 30rpx;
+  color: $ed-color-text;
+}
+
+.phone-text.muted {
+  color: $ed-color-text-muted;
+}
+
+.phone-btn {
+  width: auto;
+  margin: 0;
+  padding: 0 20rpx;
+  height: 56rpx;
+  line-height: 56rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #ffffff;
+  background: $ed-color-brand;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+}
+
+.phone-btn::after {
+  border: none;
+}
+
+.phone-btn[disabled] {
+  opacity: 0.6;
 }
 
 .placeholder {
