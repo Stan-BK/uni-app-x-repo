@@ -2,7 +2,7 @@
 
 - **状态：** Implemented
 - **日期：** 2026-10-19
-- **修订：** 2026-10-20 公开 DTO 主办改为 `hostName`（[ADR-0011](./0011-default-publish-permission.md)）；2026-10-21 首页热门位 `GET /public/activities/hot`，按已确认报名人数取前 3，列表/详情仍不返回人数。
+- **修订：** 2026-10-20 公开 DTO 主办改为 `hostName`（[ADR-0011](./0011-default-publish-permission.md)）；2026-10-21 首页热门位 `GET /public/activities/hot`，按已确认报名人数取前 3，列表/详情仍不返回人数；2026-12-03 首页热门位至少 1 条即展示，仍最多取 3 条。
 - **关联：** roadmap P0-3、PRD AT-ACT-06（修订）、ADR-0005、ADR-0011；报名 → ADR-0007
 - **设计规格：** [docs/superpowers/specs/2026-10-19-p0-3-discovery-and-detail-design.md](../superpowers/specs/2026-10-19-p0-3-discovery-and-detail-design.md)
 
@@ -25,7 +25,7 @@ P0-2 已落地组织者发布与运营下架；首页/详情仍接 mock。P0-3 �
    - `sort`：`startAt`（默认）| `publishedAt`。  
    - `order`：`asc` | `desc`；省略时 `startAt` 默认 `asc`、`publishedAt` 默认 `desc`；端上可再点同一排序项切换方向。  
    - 分页：`page`/`pageSize`（默认 20，上限 50）；响应含 `items`、`total`、`page`、`pageSize`。  
-   - **热门位：** `GET /public/activities/hot` 返回可见列表中已确认报名人数最多的至多 3 条（人数相同则较新发布优先）；响应为公开 DTO 数组，**不返回人数**。端上仅在返回满 3 条时展示该区域，少于 3 条（含 2 条）不展示、不做占位。  
+   - **热门位：** `GET /public/activities/hot` 返回可见列表中已确认报名人数最多的至多 3 条（人数相同则较新发布优先）；响应为公开 DTO 数组，**不返回人数**。端上只要返回至少 1 条就展示该区域；仅 1 条时静态展示，不轮播、不显示指示点。  
    - **分类等高级筛选 → P1**（同步修订 roadmap）。
 
 4. **公开详情与分享链**  

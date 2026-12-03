@@ -13,7 +13,7 @@
       </view>
     </view>
     <EdHotDeck
-      v-if="hotItems.length >= 3"
+      v-if="hotItems.length > 0"
       :items="hotItems"
       @select="goDetail"
     />
