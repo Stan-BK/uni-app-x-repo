@@ -1,6 +1,6 @@
 import { SubscribeMessageKind } from "@activity/shared";
 
-type SubscribeKind = (typeof SubscribeMessageKind)[keyof typeof SubscribeMessageKind];
+export type SubscribeKind = (typeof SubscribeMessageKind)[keyof typeof SubscribeMessageKind];
 
 /** 两个模板各自的关键词名。换模板或在微信后台改字段名时须同步修改，并核对字段类型。 */
 export const SUBSCRIBE_TEMPLATE_KEYWORDS = {
@@ -13,6 +13,11 @@ export const SUBSCRIBE_TEMPLATE_KEYWORDS = {
     title: "thing4",
     place: "thing6",
     remaining: "character_string17",
+  },
+  [SubscribeMessageKind.ActivityCancelled]: {
+    title: "thing1",
+    startAt: "date2",
+    place: "thing3",
   },
 } as const;
 
@@ -71,6 +76,15 @@ export function buildSubscribeData(input: {
     };
   }
 
+  if (input.kind === SubscribeMessageKind.ActivityCancelled) {
+    const keys = SUBSCRIBE_TEMPLATE_KEYWORDS[SubscribeMessageKind.ActivityCancelled];
+    return {
+      [keys.title]: { value: title },
+      [keys.startAt]: { value: formatStartAt(input.startAt) },
+      [keys.place]: { value: place },
+    };
+  }
+
   const keys = SUBSCRIBE_TEMPLATE_KEYWORDS[SubscribeMessageKind.ActivityStarting];
   return {
     [keys.title]: { value: title },
@@ -79,6 +93,9 @@ export function buildSubscribeData(input: {
   };
 }
 
-export function subscribePage(activityId: string): string {
+export function subscribePage(kind: SubscribeKind, activityId: string): string {
+  if (kind === SubscribeMessageKind.ActivityCancelled) {
+    return "pages/mine/registrations";
+  }
   return `pages/activity/detail?id=${encodeURIComponent(activityId)}`;
 }

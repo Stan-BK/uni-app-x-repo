@@ -14,7 +14,11 @@ import {
   SUBSCRIBE_MAX_ATTEMPTS,
   SUBSCRIBE_SCAN_BATCH_SIZE,
 } from "./subscribe-message.constants";
-import { buildSubscribeData, subscribePage } from "./subscribe-message.payload";
+import {
+  buildSubscribeData,
+  subscribePage,
+  type SubscribeKind,
+} from "./subscribe-message.payload";
 import {
   WEIXIN_SUBSCRIBE_PORT,
   WeixinSubscribeSendError,
@@ -121,7 +125,7 @@ export class SubscribeMessageService {
       await this.weixin.send({
         openId,
         templateId,
-        page: subscribePage(activity.id),
+        page: subscribePage(job.kind as SubscribeKind, activity.id),
         data: buildSubscribeData({
           kind: job.kind as (typeof SubscribeMessageKind)[keyof typeof SubscribeMessageKind],
           title: activity.title,
