@@ -4,13 +4,18 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { ActivityLifecycle, type Activity } from "@prisma/client";
+import {
+  ActivityLifecycle,
+  RegistrationStatus,
+  type Activity,
+} from "@prisma/client";
 import {
   REGISTRATION_CANCEL_HOOK,
   type RegistrationCancelHook,
 } from "../activities/registration-cancel.hook";
 import { unfinishedCloseOrders } from "../payments/unfinished-close-orders";
 import { PrismaService } from "../prisma/prisma.service";
+import { SubscribeMessageJobs } from "../subscribe-messages/subscribe-message.jobs";
 import type { RemoveActivityDto } from "./dto/remove-activity.dto";
 
 @Injectable()
@@ -19,6 +24,7 @@ export class AdminActivitiesService {
     private readonly prisma: PrismaService,
     @Inject(REGISTRATION_CANCEL_HOOK)
     private readonly registrationCancel: RegistrationCancelHook,
+    private readonly subscribeMessageJobs: SubscribeMessageJobs,
   ) {}
 
   async list(lifecycle?: ActivityLifecycle) {
@@ -66,6 +72,11 @@ export class AdminActivitiesService {
     if (activity.lifecycle !== ActivityLifecycle.published) {
       throw new ConflictException("Only published activities can be removed");
     }
+    // closeActivity 成功后报名已被取消，须在此之前记下当时 confirmed 的报名（ADR-0025）。
+    const confirmed = await this.prisma.registration.findMany({
+      where: { activityId: id, status: RegistrationStatus.confirmed },
+      select: { id: true },
+    });
     await this.registrationCancel.closeActivity(id);
 
     return this.prisma.$transaction(async (tx) => {
@@ -80,6 +91,10 @@ export class AdminActivitiesService {
       if (moved.count === 0) {
         throw new ConflictException("Only published activities can be removed");
       }
+      await this.subscribeMessageJobs.enqueueActivityCancelledForIds(tx, {
+        registrationIds: confirmed.map((row) => row.id),
+        now: new Date(),
+      });
       const updated = await tx.activity.findUniqueOrThrow({ where: { id } });
       await tx.auditLog.create({
         data: {
