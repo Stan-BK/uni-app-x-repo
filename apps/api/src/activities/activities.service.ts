@@ -15,6 +15,7 @@ import {
 } from "@prisma/client";
 import { logBusinessEvent } from "../common/log-business-event";
 import { PrismaService } from "../prisma/prisma.service";
+import { SubscribeMessageJobs } from "../subscribe-messages/subscribe-message.jobs";
 import { isActivityCategory } from "./activity-categories";
 import type { UpsertActivityDto } from "./dto/upsert-activity.dto";
 import {
@@ -34,6 +35,7 @@ export class ActivitiesService {
     private readonly prisma: PrismaService,
     @Inject(REGISTRATION_CANCEL_HOOK)
     private readonly registrationCancel: RegistrationCancelHook,
+    private readonly subscribeMessageJobs: SubscribeMessageJobs,
   ) {}
 
   private async requireUser(userId: string) {
@@ -244,17 +246,43 @@ export class ActivitiesService {
       throw new ConflictException("Only published can unpublish to draft");
     }
     this.assertNotEnded(activity);
-    const entered = await this.prisma.activity.updateMany({
-      where: { id, lifecycle: ActivityLifecycle.published },
-      data: {
+    await this.enterPublishedClosing(
+      id,
+      {
         lifecycle: ActivityLifecycle.closing,
         closeTarget: ActivityCloseTarget.draft,
       },
-    });
-    if (entered.count === 0) {
-      throw new ConflictException("Only published can unpublish to draft");
-    }
+      "Only published can unpublish to draft",
+    );
     return this.finishClosing(id);
+  }
+
+  /**
+   * published → closing，并在同一事务里为此刻 confirmed 的报名写入
+   * activity_cancelled 任务（ADR-0025）。finishClosing 的重试不得再入队。
+   */
+  private async enterPublishedClosing(
+    id: string,
+    data: {
+      lifecycle: ActivityLifecycle;
+      closeTarget: ActivityCloseTarget;
+      cancelReason?: string | null;
+    },
+    conflictMessage: string,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const entered = await tx.activity.updateMany({
+        where: { id, lifecycle: ActivityLifecycle.published },
+        data,
+      });
+      if (entered.count === 0) {
+        throw new ConflictException(conflictMessage);
+      }
+      await this.subscribeMessageJobs.enqueueActivityCancelledForConfirmed(tx, {
+        activityId: id,
+        now: new Date(),
+      });
+    });
   }
 
   async cancel(
@@ -273,27 +301,31 @@ export class ActivitiesService {
     const cancelReason = reason ?? null;
 
     if (activity.lifecycle === ActivityLifecycle.draft) {
-      const done = await this.prisma.activity.updateMany({
-        where: { id, lifecycle: ActivityLifecycle.draft },
-        data: { lifecycle: ActivityLifecycle.cancelled, cancelReason },
+      await this.prisma.$transaction(async (tx) => {
+        const done = await tx.activity.updateMany({
+          where: { id, lifecycle: ActivityLifecycle.draft },
+          data: { lifecycle: ActivityLifecycle.cancelled, cancelReason },
+        });
+        if (done.count === 0) {
+          throw new ConflictException("Cannot cancel from current state");
+        }
+        await this.subscribeMessageJobs.enqueueActivityCancelledForConfirmed(
+          tx,
+          { activityId: id, now: new Date() },
+        );
       });
-      if (done.count === 0) {
-        throw new ConflictException("Cannot cancel from current state");
-      }
       return this.prisma.activity.findUniqueOrThrow({ where: { id } });
     }
 
-    const entered = await this.prisma.activity.updateMany({
-      where: { id, lifecycle: ActivityLifecycle.published },
-      data: {
+    await this.enterPublishedClosing(
+      id,
+      {
         lifecycle: ActivityLifecycle.closing,
         closeTarget: ActivityCloseTarget.cancelled,
         cancelReason,
       },
-    });
-    if (entered.count === 0) {
-      throw new ConflictException("Cannot cancel from current state");
-    }
+      "Cannot cancel from current state",
+    );
     return this.finishClosing(id);
   }
 
