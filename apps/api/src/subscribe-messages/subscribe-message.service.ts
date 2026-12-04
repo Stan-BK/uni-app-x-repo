@@ -38,6 +38,21 @@ const TEMPLATE_ENV_BY_KIND: Record<string, string> = {
     "WEIXIN_SUBSCRIBE_TMPL_ACTIVITY_CANCELLED",
 };
 
+/** 取消通知可发送的活动状态：退款已结束，落到 draft / cancelled / removed。 */
+const CANCEL_SENDABLE_LIFECYCLES: ActivityLifecycle[] = [
+  ActivityLifecycle.draft,
+  ActivityLifecycle.cancelled,
+  ActivityLifecycle.removed,
+];
+
+/** 取消通知已无意义的活动状态：重新上架或已结束。 */
+const CANCEL_OBSOLETE_LIFECYCLES: ActivityLifecycle[] = [
+  ActivityLifecycle.published,
+  ActivityLifecycle.ended,
+];
+
+type PreSendDecision = "send" | "cancel" | "hold";
+
 type JobWithRelations = Prisma.SubscribeMessageJobGetPayload<{
   include: {
     registration: {
@@ -59,16 +74,17 @@ export class SubscribeMessageService {
   ) {}
 
   async scan(now = new Date()): Promise<void> {
-    // 活动已重新上架或已结束：未发出的取消通知不再有意义，先收回，避免占用批次名额。
+    // findMany 不会加载 published / ended 的取消任务，必须先把它们终态化为 cancelled；
+    // 否则它们会长期停留 pending，日后再次关单时可能误发给已经不在名单中的旧报名。
+    // 只处理已到期的任务：关单事务新写入的任务 dueAt 晚于本轮 now，不会被误收回。
     await this.prisma.subscribeMessageJob.updateMany({
       where: {
         status: SubscribeMessageJobStatus.pending,
+        dueAt: { lte: now },
         kind: SubscribeMessageKind.ActivityCancelled,
         registration: {
           activity: {
-            lifecycle: {
-              in: [ActivityLifecycle.published, ActivityLifecycle.ended],
-            },
+            lifecycle: { in: CANCEL_OBSOLETE_LIFECYCLES },
           },
         },
       },
@@ -86,13 +102,7 @@ export class SubscribeMessageService {
             kind: SubscribeMessageKind.ActivityCancelled,
             registration: {
               activity: {
-                lifecycle: {
-                  in: [
-                    ActivityLifecycle.draft,
-                    ActivityLifecycle.cancelled,
-                    ActivityLifecycle.removed,
-                  ],
-                },
+                lifecycle: { in: CANCEL_SENDABLE_LIFECYCLES },
               },
             },
           },
@@ -131,38 +141,14 @@ export class SubscribeMessageService {
     const { registration } = job;
     const { activity } = registration;
 
-    if (job.kind === SubscribeMessageKind.ActivityCancelled) {
+    const decision = this.preSendDecision(job, now);
+    if (decision === "hold") {
       // 退款中：保持 pending，等活动落到最终状态。
-      if (activity.lifecycle === ActivityLifecycle.closing) {
-        return;
-      }
-      // 重新上架或已结束：不再通知。
-      if (
-        activity.lifecycle === ActivityLifecycle.published ||
-        activity.lifecycle === ActivityLifecycle.ended
-      ) {
-        await this.mark(job.id, { status: SubscribeMessageJobStatus.cancelled });
-        return;
-      }
-      if (
-        activity.lifecycle !== ActivityLifecycle.draft &&
-        activity.lifecycle !== ActivityLifecycle.cancelled &&
-        activity.lifecycle !== ActivityLifecycle.removed
-      ) {
-        return;
-      }
-    } else {
-      const stale =
-        registration.status !== RegistrationStatus.confirmed ||
-        activity.lifecycle !== ActivityLifecycle.published ||
-        (activity.endAt != null && now >= activity.endAt) ||
-        (job.kind === SubscribeMessageKind.ActivityStarting &&
-          activity.startAt != null &&
-          now >= activity.startAt);
-      if (stale) {
-        await this.mark(job.id, { status: SubscribeMessageJobStatus.cancelled });
-        return;
-      }
+      return;
+    }
+    if (decision === "cancel") {
+      await this.mark(job.id, { status: SubscribeMessageJobStatus.cancelled });
+      return;
     }
 
     const openId = registration.user.identities.find(
@@ -185,7 +171,7 @@ export class SubscribeMessageService {
         templateId,
         page: subscribePage(job.kind as SubscribeKind, activity.id),
         data: buildSubscribeData({
-          kind: job.kind as (typeof SubscribeMessageKind)[keyof typeof SubscribeMessageKind],
+          kind: job.kind as SubscribeKind,
           title: activity.title,
           startAt: activity.startAt,
           place: activity.place,
@@ -202,6 +188,30 @@ export class SubscribeMessageService {
       status: SubscribeMessageJobStatus.sent,
       sentAt: now,
     });
+  }
+
+  private preSendDecision(job: JobWithRelations, now: Date): PreSendDecision {
+    const { registration } = job;
+    const { activity } = registration;
+
+    if (job.kind === SubscribeMessageKind.ActivityCancelled) {
+      if (CANCEL_OBSOLETE_LIFECYCLES.includes(activity.lifecycle)) {
+        return "cancel";
+      }
+      if (CANCEL_SENDABLE_LIFECYCLES.includes(activity.lifecycle)) {
+        return "send";
+      }
+      return "hold";
+    }
+
+    const stale =
+      registration.status !== RegistrationStatus.confirmed ||
+      activity.lifecycle !== ActivityLifecycle.published ||
+      (activity.endAt != null && now >= activity.endAt) ||
+      (job.kind === SubscribeMessageKind.ActivityStarting &&
+        activity.startAt != null &&
+        now >= activity.startAt);
+    return stale ? "cancel" : "send";
   }
 
   private async handleSendFailure(
