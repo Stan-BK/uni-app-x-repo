@@ -48,6 +48,10 @@ export const WithdrawalErrorCode = {
   NeedWechatLogin: "WITHDRAW_NEED_WECHAT_LOGIN",
   /** 生产环境未配置微信商家转账：功能暂未开通，发起前即拒绝，不扣款 */
   Disabled: "WITHDRAW_DISABLED",
+  /** 当前状态不可撤销确认收款（仅用户未确认的待确认收款可撤销，ADR-0024） */
+  CancelNotAllowed: "WITHDRAW_CANCEL_NOT_ALLOWED",
+  /** 微信明确拒绝撤销（如已确认收款或超过有效期），余额不变（ADR-0024） */
+  CancelRejected: "WITHDRAW_CANCEL_REJECTED",
 } as const;
 export type WithdrawalErrorCode =
   (typeof WithdrawalErrorCode)[keyof typeof WithdrawalErrorCode];
@@ -71,6 +75,8 @@ export type WithdrawalItem = {
   failReason: string | null;
   createdAt: string;
   finishedAt: string | null;
+  /** 微信撤销受理中（wechatState = CANCELING），ADR-0024 */
+  cancelling: boolean;
   /** 仅 transferring 且微信仍为待确认时返回 */
   package: WithdrawalPackage | null;
 };

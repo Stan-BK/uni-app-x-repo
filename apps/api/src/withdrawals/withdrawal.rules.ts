@@ -75,3 +75,17 @@ export function isDefinitiveWechatRejection(error: unknown): boolean {
 export function newOutBillNo(): string {
   return `WD${randomBytes(12).toString("hex")}`;
 }
+
+/**
+ * 仅用户尚未确认收款（微信 WAIT_USER_CONFIRM）时可撤销（ADR-0024）。
+ * 与「去确认收款」按钮的展示条件一致；CANCELING 与终态不可再次撤销。
+ */
+export function isCancellableWithdrawal(row: {
+  status: string;
+  wechatState: string | null;
+}): boolean {
+  return (
+    row.status === WithdrawalStatusCode.Transferring &&
+    row.wechatState === "WAIT_USER_CONFIRM"
+  );
+}

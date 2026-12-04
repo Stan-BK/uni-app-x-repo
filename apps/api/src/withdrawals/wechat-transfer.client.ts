@@ -10,6 +10,7 @@ import {
   type WechatPayNotificationHeaders,
 } from "../payments/wechat-pay-v3.client";
 import type {
+  CancelTransferBillResult,
   CreateTransferBillResult,
   QueryTransferBillResult,
   TransferNotification,
@@ -240,6 +241,15 @@ export class WechatTransferV3Client implements WechatTransferPort {
       }
       throw error;
     }
+  }
+
+  async cancelByOutBillNo(outBillNo: string): Promise<CancelTransferBillResult> {
+    const urlPath = `${TRANSFER_BILLS_PATH}/out-bill-no/${encodeURIComponent(outBillNo)}/cancel`;
+    const res = await this.request("POST", urlPath, "");
+    return {
+      transferBillNo: String(res.transfer_bill_no),
+      state: res.state as WechatTransferState,
+    };
   }
 
   private async request(

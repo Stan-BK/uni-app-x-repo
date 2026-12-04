@@ -33,4 +33,10 @@ export class WithdrawalsController {
   get(@CurrentUser() user: CurrentUserPayload, @Param("id") id: string) {
     return this.withdrawals.getForUser(user.userId, id);
   }
+
+  /** 撤销待确认收款（ADR-0024）；仅本人单据 */
+  @Post(":id/cancel")
+  cancel(@CurrentUser() user: CurrentUserPayload, @Param("id") id: string) {
+    return this.withdrawals.cancelConfirm(user.userId, id);
+  }
 }

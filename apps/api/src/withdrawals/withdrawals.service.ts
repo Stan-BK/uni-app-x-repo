@@ -30,6 +30,7 @@ import {
   type WechatTransferPort,
 } from "./wechat-transfer.port";
 import {
+  isCancellableWithdrawal,
   isDefinitiveWechatRejection,
   isNotFoundAfterCreate,
   isTerminalWithdrawalStatus,
@@ -449,6 +450,53 @@ export class WithdrawalsService {
     return this.toItem(row);
   }
 
+  /**
+   * 用户撤销待确认收款（ADR-0024）。
+   * 只有微信仍为 WAIT_USER_CONFIRM 时可撤销；撤销受理后保持 transferring（CANCELING），
+   * 退款只在微信确认 CANCELLED 后经 applyWechatState → finish 发生。
+   */
+  async cancelConfirm(
+    userId: string,
+    id: string,
+    now = new Date(),
+  ): Promise<WithdrawalItem> {
+    const row = await this.prisma.withdrawal.findFirst({ where: { id, userId } });
+    if (!row) {
+      throw new NotFoundException(WithdrawalErrorCode.NotFound);
+    }
+    if (!isCancellableWithdrawal(row)) {
+      throw new ConflictException(WithdrawalErrorCode.CancelNotAllowed);
+    }
+
+    let result: { transferBillNo: string; state: string };
+    try {
+      result = await this.transferPort.cancelByOutBillNo(row.outBillNo);
+    } catch (error) {
+      if (isDefinitiveWechatRejection(error)) {
+        // 微信明确拒绝（如已确认收款或超过有效期）：以查单为准，不改余额
+        await this.syncOne(row.id, now);
+        throw new ConflictException(WithdrawalErrorCode.CancelRejected);
+      }
+      // 超时 / 网络 / 5xx：结果未知，保持现状，交给查单补偿
+      this.logger.warn(
+        `withdrawal cancel not confirmed, keep state outBillNo=${row.outBillNo}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      return this.toItem(await this.prisma.withdrawal.findUniqueOrThrow({ where: { id } }));
+    }
+
+    await this.applyWechatState(
+      row.id,
+      {
+        transferBillNo: row.transferBillNo ?? result.transferBillNo,
+        state: result.state,
+        failReason: null,
+      },
+      now,
+    );
+    return this.toItem(await this.prisma.withdrawal.findUniqueOrThrow({ where: { id } }));
+  }
+
   private toItem(row: Withdrawal): WithdrawalItem {
     const showPackage =
       row.status === WithdrawalStatus.transferring &&
@@ -463,6 +511,9 @@ export class WithdrawalsService {
       failReason: row.failReason,
       createdAt: row.createdAt.toISOString(),
       finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
+      cancelling:
+        row.status === WithdrawalStatus.transferring &&
+        row.wechatState === "CANCELING",
       package: showPackage
         ? {
             appId: this.appId,

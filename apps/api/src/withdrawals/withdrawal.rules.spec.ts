@@ -2,6 +2,7 @@ import { WithdrawalErrorCode } from "@activity/shared";
 import { WithdrawalStatus } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 import {
+  isCancellableWithdrawal,
   isDefinitiveWechatRejection,
   isNotFoundAfterCreate,
   isTerminalWithdrawalStatus,
@@ -9,6 +10,35 @@ import {
   newOutBillNo,
   validateWithdrawAmount,
 } from "./withdrawal.rules";
+
+describe("isCancellableWithdrawal (ADR-0024)", () => {
+  it("allows cancel only while transferring and waiting for user confirmation", () => {
+    expect(
+      isCancellableWithdrawal({
+        status: WithdrawalStatus.transferring,
+        wechatState: "WAIT_USER_CONFIRM",
+      }),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["creating", null],
+    ["transferring", "ACCEPTED"],
+    ["transferring", "PROCESSING"],
+    ["transferring", "TRANSFERING"],
+    ["transferring", "CANCELING"],
+    ["transferring", null],
+    ["succeeded", "SUCCESS"],
+    ["failed", "CANCELLED"],
+  ])("rejects status %s with wechat state %s", (status, wechatState) => {
+    expect(
+      isCancellableWithdrawal({
+        status: status as WithdrawalStatus,
+        wechatState,
+      }),
+    ).toBe(false);
+  });
+});
 
 describe("isDefinitiveWechatRejection", () => {
   it.each([400, 401, 403, 404, 429])("treats HTTP %s as rejection", (status) => {

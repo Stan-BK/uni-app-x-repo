@@ -9,6 +9,12 @@ export type CreateTransferBillResult = {
   packageInfo: string | null;
 };
 
+/** 撤销受理结果：通常为 CANCELING，最终以查单为准（ADR-0024） */
+export type CancelTransferBillResult = {
+  transferBillNo: string;
+  state: WechatTransferState;
+};
+
 export type QueryTransferBillResult =
   | { found: false }
   | {
@@ -37,4 +43,7 @@ export interface WechatTransferPort {
   }): Promise<CreateTransferBillResult>;
 
   queryByOutBillNo(outBillNo: string): Promise<QueryTransferBillResult>;
+
+  /** 撤销转账（用户确认收款前）。返回仅表示受理，最终状态需查单（ADR-0024） */
+  cancelByOutBillNo(outBillNo: string): Promise<CancelTransferBillResult>;
 }

@@ -65,7 +65,7 @@
         <view class="row-top">
           <text class="row-amount">¥{{ formatYuan(item.amountCents) }}</text>
           <text class="row-status" :class="'status-' + item.status">
-            {{ statusLabel(item.status) }}
+            {{ rowStatusLabel(item) }}
           </text>
         </view>
         <text class="row-meta">{{ formatTime(item.createdAt) }}</text>
@@ -75,15 +75,24 @@
         <text v-if="item.failReason" class="row-meta reason">
           退回原因：{{ item.failReason }}
         </text>
-        <button
-          v-if="item.canConfirm"
-          class="ed-btn confirm-btn"
-          hover-class="none"
-          :disabled="confirmingId === item.id"
-          @click="confirmReceipt(item.id)"
-        >
-          去确认收款
-        </button>
+        <view v-if="item.canConfirm" class="action-row">
+          <button
+            class="ed-btn ed-btn-secondary action-btn"
+            hover-class="none"
+            :disabled="confirmingId === item.id"
+            @click="cancelReceipt(item.id)"
+          >
+            取消确认收款
+          </button>
+          <button
+            class="ed-btn action-btn"
+            hover-class="none"
+            :disabled="confirmingId === item.id"
+            @click="confirmReceipt(item.id)"
+          >
+            去确认收款
+          </button>
+        </view>
       </view>
     </view>
   </view>
@@ -103,6 +112,7 @@ import {
 } from "@activity/shared";
 import { getWallet } from "@/api/wallet";
 import {
+  cancelWithdrawal,
   createWithdrawal,
   getWithdrawal,
   listWithdrawals,
@@ -160,6 +170,12 @@ const preview = computed(() => {
     payoutCents: withdrawPayoutCents(cents),
   };
 });
+
+/** 撤销受理后仍属 transferring，但对用户展示为「撤销中」（ADR-0024） */
+function rowStatusLabel(item: WithdrawalRow): string {
+  if (item.cancelling) return "撤销中";
+  return statusLabel(item.status);
+}
 
 function statusLabel(status: string): string {
   return (
@@ -266,6 +282,33 @@ async function submit() {
     }
   } finally {
     submitting.value = false;
+  }
+}
+
+/** 取消确认收款（ADR-0024）：二次确认后撤销；余额在微信确认 CANCELLED 后退回 */
+function cancelReceipt(id: string) {
+  if (confirmingId.value) return;
+  uni.showModal({
+    title: "取消确认收款",
+    content: "取消后金额将退回可用余额，确定取消吗？",
+    confirmText: "确定取消",
+    cancelText: "再想想",
+    success: (res) => {
+      if (res.confirm) void doCancelReceipt(id);
+    },
+  });
+}
+
+async function doCancelReceipt(id: string) {
+  confirmingId.value = id;
+  try {
+    await cancelWithdrawal(id);
+    uni.showToast({ title: "已提交取消，处理中", icon: "none" });
+  } catch (err) {
+    uni.showToast({ title: withdrawalErrorText(err, "操作失败"), icon: "none" });
+  } finally {
+    confirmingId.value = "";
+    await load();
   }
 }
 
@@ -459,8 +502,15 @@ onShow(() => {
   color: $ed-color-text-secondary;
 }
 
-.confirm-btn {
-  margin: 20rpx 0 0;
+.action-row {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 20rpx;
+}
+
+.action-btn {
+  flex: 1;
+  margin: 0;
   height: 72rpx;
   line-height: 72rpx;
 }

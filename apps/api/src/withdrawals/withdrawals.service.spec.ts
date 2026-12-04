@@ -880,4 +880,101 @@ describeDb("WithdrawalsService", () => {
     });
   });
 
+  describe("cancelConfirm (ADR-0024)", () => {
+    it("accepts cancel while waiting for user confirm; balance stays debited until CANCELLED", async () => {
+      const { user, created, row } = await createWaiting(5000, 1000);
+
+      const item = await service.cancelConfirm(user.id, created.id, now);
+
+      expect(item).toMatchObject({ status: WithdrawalStatus.transferring, cancelling: true, package: null });
+      const after = await prisma.withdrawal.findUniqueOrThrow({ where: { id: created.id } });
+      expect(after.wechatState).toBe("CANCELING");
+      const account = await prisma.walletAccount.findUniqueOrThrow({ where: { userId: user.id } });
+      expect(account.availableCents).toBe(4000);
+      expect(row.outBillNo).toBe(after.outBillNo);
+    });
+
+    it("refunds exactly once after WeChat reports CANCELLED", async () => {
+      const { user, created, row } = await createWaiting(5000, 1000);
+      await service.cancelConfirm(user.id, created.id, now);
+      transfer.setState(row.outBillNo, "CANCELLED", null);
+
+      await service.syncOne(created.id, now);
+      await service.syncOne(created.id, now);
+
+      expect(await prisma.ledgerEntry.count({ where: refundWhere(created.id) })).toBe(1);
+      const account = await prisma.walletAccount.findUniqueOrThrow({ where: { userId: user.id } });
+      expect(account.availableCents).toBe(5000);
+      const final = await prisma.withdrawal.findUniqueOrThrow({ where: { id: created.id } });
+      expect(final.status).toBe(WithdrawalStatus.failed);
+    });
+
+    it("rejects a second cancel while CANCELING without calling WeChat again", async () => {
+      const { user, created } = await createWaiting();
+      await service.cancelConfirm(user.id, created.id, now);
+
+      await expect(service.cancelConfirm(user.id, created.id, now)).rejects.toThrow(
+        WithdrawalErrorCode.CancelNotAllowed,
+      );
+    });
+
+    it("rejects cancel once WeChat state is no longer WAIT_USER_CONFIRM (e.g. SUCCESS)", async () => {
+      const { user, created, row } = await createWaiting();
+      transfer.setState(row.outBillNo, "SUCCESS", null);
+      await service.syncOne(created.id, now);
+
+      await expect(service.cancelConfirm(user.id, created.id, now)).rejects.toThrow(
+        WithdrawalErrorCode.CancelNotAllowed,
+      );
+    });
+
+    it("keeps balance and reports rejection when WeChat refuses cancel with 4xx", async () => {
+      const { user, created } = await createWaiting(5000, 1000);
+      const port = new FakeWechatTransfer();
+      port.cancelByOutBillNo = async () => {
+        throw Object.assign(new Error("PARAM_ERROR"), {
+          wechatCode: "PARAM_ERROR",
+          wechatHttpStatus: 400,
+        });
+      };
+      const svc = serviceWith(port);
+      // 让本地单据可撤销，但撤销请求被微信拒绝
+      await prisma.withdrawal.update({
+        where: { id: created.id },
+        data: { wechatState: "WAIT_USER_CONFIRM" },
+      });
+
+      await expect(svc.cancelConfirm(user.id, created.id, now)).rejects.toThrow(
+        WithdrawalErrorCode.CancelRejected,
+      );
+      const account = await prisma.walletAccount.findUniqueOrThrow({ where: { userId: user.id } });
+      expect(account.availableCents).toBe(4000);
+      expect(await prisma.ledgerEntry.count({ where: refundWhere(created.id) })).toBe(0);
+    });
+
+    it("leaves status unchanged on ambiguous WeChat error (5xx)", async () => {
+      const { user, created } = await createWaiting(5000, 1000);
+      const port = new FakeWechatTransfer();
+      port.cancelByOutBillNo = async () => {
+        throw Object.assign(new Error("SYSTEM_ERROR"), { wechatHttpStatus: 500 });
+      };
+      const svc = serviceWith(port);
+
+      const item = await svc.cancelConfirm(user.id, created.id, now);
+
+      expect(item.cancelling).toBe(false);
+      const after = await prisma.withdrawal.findUniqueOrThrow({ where: { id: created.id } });
+      expect(after.wechatState).toBe("WAIT_USER_CONFIRM");
+      expect(await prisma.ledgerEntry.count({ where: refundWhere(created.id) })).toBe(0);
+    });
+
+    it("throws NotFound for another user's withdrawal", async () => {
+      const { created } = await createWaiting();
+      const stranger = await newUser(0);
+
+      await expect(service.cancelConfirm(stranger.id, created.id, now)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+  });
 });

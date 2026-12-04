@@ -6,6 +6,7 @@ describe("WithdrawalsController", () => {
     create: vi.fn(),
     listForUser: vi.fn(),
     getForUser: vi.fn(),
+    cancelConfirm: vi.fn(),
   };
   const user = { userId: "u1" } as never;
   let controller: WithdrawalsController;
@@ -44,5 +45,15 @@ describe("WithdrawalsController", () => {
 
     expect(await controller.get(user, "w1")).toEqual({ id: "w1" });
     expect(service.getForUser).toHaveBeenCalledWith("u1", "w1");
+  });
+
+  it("cancels confirmation scoped to the authenticated user (ADR-0024)", async () => {
+    service.cancelConfirm.mockResolvedValue({ id: "w1", cancelling: true });
+
+    expect(await controller.cancel(user, "w1")).toEqual({
+      id: "w1",
+      cancelling: true,
+    });
+    expect(service.cancelConfirm).toHaveBeenCalledWith("u1", "w1");
   });
 });

@@ -40,6 +40,8 @@ const ERROR_TEXT: Record<string, string> = {
   [WithdrawalErrorCode.NotFound]: "提现记录不存在",
   [WithdrawalErrorCode.NeedWechatLogin]: "请使用微信登录后再提现",
   [WithdrawalErrorCode.Disabled]: "提现功能暂未开通",
+  [WithdrawalErrorCode.CancelNotAllowed]: "当前无法取消确认收款",
+  [WithdrawalErrorCode.CancelRejected]: "微信已不支持撤销，请刷新查看结果",
 };
 
 /** 服务端把错误码放在 code 或 message 中，两处都识别；其它错误回落到原文案 */

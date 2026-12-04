@@ -1,4 +1,5 @@
 import type {
+  CancelTransferBillResult,
   CreateTransferBillResult,
   QueryTransferBillResult,
   WechatTransferPort,
@@ -17,6 +18,10 @@ export class DisabledWechatTransfer implements WechatTransferPort {
   }
 
   async queryByOutBillNo(): Promise<QueryTransferBillResult> {
+    throw new Error("WeChat transfer is not configured");
+  }
+
+  async cancelByOutBillNo(): Promise<CancelTransferBillResult> {
     throw new Error("WeChat transfer is not configured");
   }
 }

@@ -36,4 +36,6 @@
 | [0021](./0021-drop-registration-name.md) | 报名不再收集姓名 | Implemented |
 | [0022](./0022-weixin-phone-number.md) | 微信获取手机号 | Implemented |
 | [0023](./0023-withdrawal-fee-and-settlement-fee-removal.md) | 取消结算抽成，提现按千分之六收取手续费 | Implemented |
+| [0024](./0024-withdrawal-user-cancel-confirm.md) | 发布者撤销待确认收款的提现 | Accepted |
+
 状态说明：`Proposed` → `Accepted` → `Implemented`；废弃用 `Superseded` / `Rejected`。

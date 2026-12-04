@@ -1,4 +1,5 @@
 import type {
+  CancelTransferBillResult,
   CreateTransferBillResult,
   QueryTransferBillResult,
   WechatTransferPort,
@@ -41,6 +42,19 @@ export class FakeWechatTransfer implements WechatTransferPort {
     const bill = this.bills.get(outBillNo);
     if (!bill) return { found: false };
     return { found: true, ...bill };
+  }
+
+  /** 撤销受理：与微信一致，先返回 CANCELING，终态需测试通过 setState 推进 */
+  async cancelByOutBillNo(outBillNo: string): Promise<CancelTransferBillResult> {
+    const bill = this.bills.get(outBillNo);
+    if (!bill) {
+      throw Object.assign(new Error("NOT_FOUND"), {
+        wechatCode: "NOT_FOUND",
+        wechatHttpStatus: 404,
+      });
+    }
+    bill.state = "CANCELING";
+    return { transferBillNo: bill.transferBillNo, state: bill.state };
   }
 
   /** 测试辅助：模拟用户确认或微信终态 */
