@@ -333,7 +333,7 @@ it("uses 时间待定 when activity_cancelled has no startAt", () => {
     kind: SubscribeMessageKind.ActivityCancelled,
     title: "   ",
     startAt: null,
-    place: "  滨江公园滨江公园滨江公园123  ",
+    place: "  滨江公园滨江公园滨江公园滨江公园滨江公园123  ",
     now,
   });
   expect(data.thing1.value).toBe("活动");
