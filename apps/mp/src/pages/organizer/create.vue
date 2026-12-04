@@ -63,7 +63,7 @@
         <uni-forms-item name="title" label="标题" required>
           <uni-easyinput
             v-model="form.title"
-            placeholder="例如：周末城市徒步"
+            placeholder="例如：球迷影院观赛"
             primary-color="#1E9B88"
             :styles="easyinputStyles"
             :clearable="true"
@@ -74,7 +74,6 @@
       <view class="section">
         <view class="section-head">
           <text class="section-title">时间与地点</text>
-          <text class="section-hint">集合点写清楚，方便报名者到场</text>
         </view>
 
         <uni-forms-item name="place" label="地点" required>
@@ -135,7 +134,6 @@
       <view class="section">
         <view class="section-head">
           <text class="section-title">报名设置</text>
-          <text class="section-hint">名额与费用</text>
         </view>
 
         <uni-forms-item name="capacity" label="名额" required>
@@ -172,14 +170,13 @@
       <view class="section">
         <view class="section-head">
           <text class="section-title">活动须知</text>
-          <text class="section-hint">报名须知、装备要求等</text>
         </view>
         <uni-forms-item name="rules" label="须知内容" required>
           <uni-easyinput
             v-model="form.rules"
             type="textarea"
             :autoHeight="true"
-            placeholder="写清楚集合方式、装备要求、取消规则等"
+            placeholder="活动介绍，注意事项等"
             primary-color="#1E9B88"
             :styles="easyinputStyles"
           />
@@ -280,7 +277,7 @@ const pageDesc = computed(() => {
   if (editingId.value && !canEditContent.value) {
     return "当前活动状态不可再编辑内容。";
   }
-  return "填写信息后可保存草稿；发布前需补齐必填项。时间请用下方选择器。";
+  return "填写信息后可保存草稿；发布前需补齐必填项。";
 });
 
 const feeTypeOptions = [

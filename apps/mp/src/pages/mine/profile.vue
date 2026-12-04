@@ -159,7 +159,7 @@ const devPhoneBind = shouldUseDevPhoneBind();
 const phoneHint = computed(() => {
   let hint = "用于下次报名预填。活动主办看到的是当次报名手机号。";
   // #ifdef MP-WEIXIN
-  hint = "通过微信授权获取，用于下次报名预填。活动主办看到的是当次报名手机号。";
+  hint = "通过微信授权获取，用于报名预填。";
   // #endif
   return hint;
 });

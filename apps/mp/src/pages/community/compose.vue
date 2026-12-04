@@ -46,9 +46,6 @@
           <text class="thumb-count">{{ images.length }}/{{ IMAGES_MAX }}</text>
         </view>
       </view>
-      <view class="hint-row">
-        <text class="hint">最多 {{ IMAGES_MAX }} 张图片，可只发图片</text>
-      </view>
     </view>
 
     <view class="card acts-card">
@@ -806,18 +803,6 @@ onMounted(() => {
 .thumb-hint {
   font-size: 24rpx;
   color: $ed-color-text-secondary;
-}
-
-.hint-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 16rpx;
-}
-
-.hint {
-  font-size: 22rpx;
-  color: $ed-color-text-muted;
 }
 
 .section-head {
