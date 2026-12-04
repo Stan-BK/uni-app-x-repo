@@ -33,7 +33,12 @@
         <view class="meta-row">
           <view class="ed-ico ed-ico-pin" />
           <text class="meta-label">地点</text>
-          <text class="meta-value">{{ activity.place || "—" }}</text>
+          <text
+            class="meta-value"
+            :class="{ 'place-link': hasPlace }"
+            @click="onOpenPlace"
+            >{{ activity.place || "—" }}</text
+          >
         </view>
       </view>
 
@@ -200,6 +205,7 @@ import {
   getActivityShareMessage,
   shareActivity,
 } from "@/adapters/share";
+import { hasValidPlaceCoords, openActivityPlace } from "@/adapters/map";
 import { useUserStore } from "@/stores/user";
 import { markMinePageDirty } from "@/utils/mine-page-dirty";
 import {
@@ -511,6 +517,30 @@ onShareTimeline(() => {
   };
 });
 
+const hasPlace = computed(() => !!activity.value?.place?.trim());
+
+async function onOpenPlace() {
+  const a = activity.value;
+  if (!a || !hasPlace.value) return;
+  const place = {
+    name: a.place.trim(),
+    lat: a.placeLat,
+    lng: a.placeLng,
+  };
+  const outcome = await openActivityPlace(place);
+  if (outcome === "opened") return;
+  if (outcome === "failed") {
+    uni.showToast({ title: "打开地图失败", icon: "none" });
+    return;
+  }
+  uni.showToast({
+    title: hasValidPlaceCoords(place)
+      ? "地图打开失败，已复制地址"
+      : "暂无地图坐标，已复制地址",
+    icon: "none",
+  });
+}
+
 async function onShare() {
   const a = activity.value;
   if (!canShareActivity(a)) return;
@@ -802,6 +832,11 @@ $ed-radius-pill: 999rpx !default;
   font-size: 26rpx;
   color: $ed-color-text;
   line-height: 1.45;
+}
+
+.place-link {
+  color: $ed-color-brand;
+  text-decoration: underline;
 }
 
 .section-head {
