@@ -231,6 +231,9 @@ export class RegistrationsService {
             name,
             phone,
             cancelledAt: null,
+            // ADR-0017 修订：复用已取消报名行时清掉上一轮签到
+            checkedInAt: null,
+            checkedInByUserId: null,
           },
         });
       } else {
@@ -662,6 +665,9 @@ export class RegistrationsService {
           name,
           phone,
           cancelledAt: null,
+          // ADR-0017 修订：复用已取消报名行时清掉上一轮签到
+          checkedInAt: null,
+          checkedInByUserId: null,
         },
       });
       await this.subscribeMessageJobs.enqueueForConfirmed(tx, {

@@ -456,6 +456,50 @@ describe("RegistrationsService", () => {
     }
   });
 
+  it("create clears stale check-in when reactivating cancelled free registration (ADR-0017 修订)", async () => {
+    const existing = {
+      id: "r1",
+      activityId: "act1",
+      userId: "u1",
+      name: "旧名",
+      phone: "13700137000",
+      status: RegistrationStatus.cancelled,
+      cancelledAt: new Date("2026-01-01"),
+      checkedInAt: new Date("2026-01-01T10:00:00Z"),
+      checkedInByUserId: "owner1",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    tx.$queryRaw.mockResolvedValue([publishedFree]);
+    tx.registration.findUnique.mockResolvedValue(existing);
+    tx.registration.count.mockResolvedValue(0);
+    tx.registration.update.mockResolvedValue({
+      ...existing,
+      status: RegistrationStatus.confirmed,
+      cancelledAt: null,
+      checkedInAt: null,
+      checkedInByUserId: null,
+    });
+
+    await service.create("u1", {
+      activityId: "act1",
+      name: "张三",
+      phone: "13800138000",
+    });
+
+    expect(tx.registration.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "r1" },
+        data: expect.objectContaining({
+          status: RegistrationStatus.confirmed,
+          cancelledAt: null,
+          checkedInAt: null,
+          checkedInByUserId: null,
+        }),
+      }),
+    );
+  });
+
   it("create does not write contact back on new registration", async () => {
     tx.$queryRaw.mockResolvedValue([publishedFree]);
     tx.registration.findUnique.mockResolvedValue(null);
@@ -845,6 +889,53 @@ describe("RegistrationsService", () => {
       expect(paymentsService.prepare).toHaveBeenCalledWith(
         "r-expired",
         expect.any(Object),
+      );
+    });
+
+    it("clears stale check-in when reactivating cancelled paid registration (ADR-0017 修订)", async () => {
+      const cancelled = {
+        id: "r-checked",
+        activityId: "act1",
+        userId: "u1",
+        name: "旧名",
+        phone: "13700137000",
+        status: RegistrationStatus.cancelled,
+        cancelledAt: new Date("2026-01-01"),
+        checkedInAt: new Date("2026-01-01T10:00:00Z"),
+        checkedInByUserId: "owner1",
+        createdAt: fixedNow,
+        updatedAt: fixedNow,
+      };
+      tx.$queryRaw.mockResolvedValue([publishedPaid]);
+      tx.registration.findUnique.mockResolvedValue(cancelled);
+      tx.registration.count.mockResolvedValue(0);
+      tx.registration.update.mockResolvedValue({
+        ...cancelled,
+        name: "张三",
+        phone: "13800138000",
+        status: RegistrationStatus.pending_payment,
+        cancelledAt: null,
+        checkedInAt: null,
+        checkedInByUserId: null,
+      });
+      tx.paymentOrder.create.mockResolvedValue({ id: "po-new" });
+
+      await service.create("u1", {
+        activityId: "act1",
+        name: "张三",
+        phone: "13800138000",
+      });
+
+      expect(tx.registration.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "r-checked" },
+          data: expect.objectContaining({
+            status: RegistrationStatus.pending_payment,
+            cancelledAt: null,
+            checkedInAt: null,
+            checkedInByUserId: null,
+          }),
+        }),
       );
     });
 

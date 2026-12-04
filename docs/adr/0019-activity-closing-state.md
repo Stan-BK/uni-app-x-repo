@@ -54,5 +54,5 @@
 - 实际实现：进入 `closing` 用条件 `updateMany`（不加显式行锁）；订阅消息发送侧本就只发 `published`，关单完成时统一作废 pending job。
 - 实现期间补强：微信 `close` 对 `ORDER_NOT_EXIST` / `ORDERCLOSED` 视为已关闭（否则从未在微信落单的 `pending` 单会让活动永久卡在 `closing`）；预支付写库要求订单仍为 `pending`，否则关掉刚建的微信单并返回 `ACTIVITY_CLOSING`；退款失败回写不覆盖已成功；钱包「待结算」排除 `closing`；报名预检、免费取消、运营下架最终写入均感知 `closing`。
 - 已知残余风险（不阻塞，列入后续）：`tryCloseActivity` 判定完成与落终态之间、以及晚到的微信支付回调（`confirmPaid` 允许 `closed → paid`）之间存在毫秒级窗口，极端情况下活动落 `draft`/`cancelled` 后才出现已支付单；现有手段是微信关单后无法再付款，故概率极低。若需彻底消除，需在 `confirmPaid` 与落终态处对活动行加互斥锁并为晚到支付补退款，应另起 ADR。
-- 已知旧问题（本次未改）：`closing → draft` 重新发布后，旧的已签到报名再次报名时未清空 `checkedInAt`。
+- 已知旧问题（已修复，2026-12-04）：`closing → draft` 重新发布后，旧的已签到报名再次报名时未清空 `checkedInAt` / `checkedInByUserId`。根因是复用 `cancelled` 报名行的两处写入（免费 `confirmFreeRegistration`、收费 cancelled → `pending_payment`）只清了 `cancelledAt`。现两处同一次更新里一并置空，约定记入 [ADR-0017](./0017-activity-check-in.md) 修订，`registrations.service.spec.ts` 增加免费 / 收费各一条回归测试。支付回调路径只处理 `pending_payment` 行，已被上述重置覆盖，未改。
 - 手工验收（微信开发者工具 + 测试商户号）与带 `DATABASE_URL` 的 `settlement` 集成测试已于 2026-12-04 验证通过。

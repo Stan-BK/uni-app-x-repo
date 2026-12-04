@@ -50,4 +50,5 @@
 - 涉及：`packages/shared`、`apps/api`（Prisma、registrations/activities）、`apps/mp`（签到码页、组织者签到工作台、扫码适配）  
 - 验收：规格 AT-CI-01～09  
 - **已签到后不可取消报名：** 用户取消时若 `checkedInAt` 非空，返回 409 `CHECK_IN_CANCEL_NOT_ALLOWED`（「已签到，无法取消报名」），不触发退款；核销写入条件含 `status = confirmed`，三条签到 POST 路由显式返回 200。  
+- **修订（2026-12-04）：重新报名清空签到。** 签到状态只属于「当次有效报名」。已 `cancelled` 的报名行被复用重新报名（免费 → `confirmed`、收费 → `pending_payment`）时，须在同一次更新中把 `checkedInAt` / `checkedInByUserId` 置 `null`，否则旧签到会被带进新一轮。典型触发：活动 `closing → draft` 关单取消了已签到报名，重新发布后用户再次报名（见 [ADR-0019](./0019-activity-closing-state.md) 已知旧问题）。这不是「撤销签到」API，「不可撤销」对同一次有效报名仍成立。
 - **落地情况（2026-11-15）：** shared `CheckInErrorCode`；Prisma `Registration.checkedInAt/checkedInByUserId`（迁移 `20261115111809_activity_check_in`）；`CheckInService` 发码/验签/幂等核销 + 三条 HTTP 路由；所有者名单 `checkedIn` 筛选与 count；mp 参与者签到码页、组织者签到工作台与扫码适配。API 全量测试 283 passed / 21 skipped，build tsc 通过；微信开发者工具手测已于 2026-12-04 人工验证通过。
