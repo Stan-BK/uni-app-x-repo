@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { SubscribeMessageKind } from "@activity/shared";
 import {
   Prisma,
+  RegistrationStatus,
   SubscribeMessageJobStatus,
   SubscribeMessageKind as PrismaSubscribeKind,
 } from "@prisma/client";
@@ -48,6 +49,7 @@ export class SubscribeMessageJobs {
       where: {
         registrationId,
         status: SubscribeMessageJobStatus.pending,
+        kind: { not: PrismaSubscribeKind.activity_cancelled },
       },
       data: { status: SubscribeMessageJobStatus.cancelled },
     });
@@ -61,6 +63,7 @@ export class SubscribeMessageJobs {
       where: {
         status: SubscribeMessageJobStatus.pending,
         registration: { activityId },
+        kind: { not: PrismaSubscribeKind.activity_cancelled },
       },
       data: { status: SubscribeMessageJobStatus.cancelled },
     });
@@ -71,8 +74,74 @@ export class SubscribeMessageJobs {
       where: {
         status: SubscribeMessageJobStatus.pending,
         registration: { activityId },
+        kind: { not: PrismaSubscribeKind.activity_cancelled },
       },
       data: { status: SubscribeMessageJobStatus.cancelled },
+    });
+  }
+
+  async enqueueActivityCancelledForConfirmed(
+    tx: Prisma.TransactionClient,
+    input: { activityId: string; now: Date },
+  ): Promise<void> {
+    const rows = await tx.registration.findMany({
+      where: {
+        activityId: input.activityId,
+        status: RegistrationStatus.confirmed,
+      },
+      select: { id: true },
+    });
+    await this.enqueueActivityCancelledForIds(tx, {
+      activityId: input.activityId,
+      registrationIds: rows.map((row) => row.id),
+      now: input.now,
+    });
+  }
+
+  /**
+   * 关单快照（ADR-0025）：同一 tx 内批量写入，避免 O(N) 串行 upsert 撑破交互式事务超时。
+   * 1) 先收回该活动名单外仍 pending 的取消任务（上一轮「退回草稿」遗留、本次已不在 confirmed 的报名），
+   *    防止扫描器在 60s 间隔内从未见过 published 时把旧任务串发；ids 为空即收回全部 pending。
+   * 2) 再 createMany(skipDuplicates) + updateMany 重置，语义与 upsertKind 的 update 分支一致。
+   */
+  async enqueueActivityCancelledForIds(
+    tx: Prisma.TransactionClient,
+    input: { activityId: string; registrationIds: string[]; now: Date },
+  ): Promise<void> {
+    const { activityId, registrationIds, now } = input;
+    await tx.subscribeMessageJob.updateMany({
+      where: {
+        status: SubscribeMessageJobStatus.pending,
+        kind: PrismaSubscribeKind.activity_cancelled,
+        registration: { activityId },
+        registrationId: { notIn: registrationIds },
+      },
+      data: { status: SubscribeMessageJobStatus.cancelled },
+    });
+    if (registrationIds.length === 0) {
+      return;
+    }
+    await tx.subscribeMessageJob.createMany({
+      data: registrationIds.map((registrationId) => ({
+        registrationId,
+        kind: PrismaSubscribeKind.activity_cancelled,
+        dueAt: now,
+        status: SubscribeMessageJobStatus.pending,
+      })),
+      skipDuplicates: true,
+    });
+    await tx.subscribeMessageJob.updateMany({
+      where: {
+        registrationId: { in: registrationIds },
+        kind: PrismaSubscribeKind.activity_cancelled,
+      },
+      data: {
+        dueAt: now,
+        status: SubscribeMessageJobStatus.pending,
+        attemptCount: 0,
+        lastError: null,
+        sentAt: null,
+      },
     });
   }
 

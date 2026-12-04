@@ -9,12 +9,14 @@ import { Test } from "@nestjs/testing";
 import { ActivityCloseTarget, ActivityLifecycle, FeeType } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaService } from "../prisma/prisma.service";
+import { SubscribeMessageJobs } from "../subscribe-messages/subscribe-message.jobs";
 import { ActivitiesService } from "./activities.service";
 import { REGISTRATION_CANCEL_HOOK } from "./registration-cancel.hook";
 
 describe("ActivitiesService", () => {
   let service: ActivitiesService;
   const prisma = {
+    $transaction: vi.fn(),
     user: { findUnique: vi.fn() },
     activity: {
       create: vi.fn(),
@@ -32,13 +34,27 @@ describe("ActivitiesService", () => {
     closeActivity: vi.fn(),
   };
 
+  const subscribeMessageJobs = {
+    enqueueActivityCancelledForConfirmed: vi.fn(),
+  };
+
+  // 独立于外层 prisma 的事务客户端：断言 enqueue 收到的是 tx 而不是 this.prisma。
+  const tx = { activity: prisma.activity };
+
   beforeEach(async () => {
     vi.clearAllMocks();
+    prisma.$transaction.mockImplementation(
+      async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx),
+    );
+    subscribeMessageJobs.enqueueActivityCancelledForConfirmed.mockResolvedValue(
+      undefined,
+    );
     const moduleRef = await Test.createTestingModule({
       providers: [
         ActivitiesService,
         { provide: PrismaService, useValue: prisma },
         { provide: REGISTRATION_CANCEL_HOOK, useValue: cancelHook },
+        { provide: SubscribeMessageJobs, useValue: subscribeMessageJobs },
       ],
     }).compile();
     service = moduleRef.get(ActivitiesService);
@@ -335,6 +351,25 @@ describe("ActivitiesService", () => {
     expect(prisma.activity.update).not.toHaveBeenCalled();
   });
 
+  /** 成功路径：只入队一次，且第 1 个参数必须是事务内的 tx（而非外层 prisma） */
+  function expectEnqueuedOnceInTransaction() {
+    expect(
+      subscribeMessageJobs.enqueueActivityCancelledForConfirmed,
+    ).toHaveBeenCalledTimes(1);
+    expect(
+      subscribeMessageJobs.enqueueActivityCancelledForConfirmed,
+    ).toHaveBeenCalledWith(tx, expect.objectContaining({ activityId: "act-1" }));
+    expect(
+      subscribeMessageJobs.enqueueActivityCancelledForConfirmed.mock.calls[0][0],
+    ).toBe(tx);
+  }
+
+  function expectNotEnqueued() {
+    expect(
+      subscribeMessageJobs.enqueueActivityCancelledForConfirmed,
+    ).not.toHaveBeenCalled();
+  }
+
   it("unpublish enters closing(draft) then lands on draft when refunds complete", async () => {
     prisma.activity.findFirst.mockResolvedValue(publishedRow);
     prisma.activity.updateMany.mockResolvedValue({ count: 1 });
@@ -365,6 +400,7 @@ describe("ActivitiesService", () => {
       data: { lifecycle: ActivityLifecycle.draft, closeTarget: null },
     });
     expect(result.lifecycle).toBe(ActivityLifecycle.draft);
+    expectEnqueuedOnceInTransaction();
   });
 
   it("unpublish stays closing when refunds are incomplete", async () => {
@@ -382,6 +418,7 @@ describe("ActivitiesService", () => {
     expect(prisma.activity.updateMany).toHaveBeenCalledTimes(1);
     expect(result.lifecycle).toBe(ActivityLifecycle.closing);
     expect(result.closeTarget).toBe(ActivityCloseTarget.draft);
+    expectEnqueuedOnceInTransaction();
   });
 
   it("unpublish succeeds when canPublish is false but user still owns the activity", async () => {
@@ -416,16 +453,23 @@ describe("ActivitiesService", () => {
     );
     expect(prisma.activity.updateMany).not.toHaveBeenCalled();
     expect(cancelHook.tryCloseActivity).not.toHaveBeenCalled();
+    expectNotEnqueued();
   });
 
   it("unpublish rejects with 409 when another request already left published", async () => {
     prisma.activity.findFirst.mockResolvedValue(publishedRow);
     prisma.activity.updateMany.mockResolvedValue({ count: 0 });
 
-    await expect(service.unpublish("user-1", "act-1")).rejects.toBeInstanceOf(
-      ConflictException,
+    const attempt = service.unpublish("user-1", "act-1");
+    await expect(attempt).rejects.toBeInstanceOf(ConflictException);
+    await expect(attempt).rejects.toThrow(
+      "Only published can unpublish to draft",
     );
+    // 条件更新确实发生过（经事务），只是没抢到，因此不入队、不关单
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.activity.updateMany).toHaveBeenCalledTimes(1);
     expect(cancelHook.tryCloseActivity).not.toHaveBeenCalled();
+    expectNotEnqueued();
   });
 
   it("unpublish rejects when published activity endAt has passed", async () => {
@@ -442,6 +486,7 @@ describe("ActivitiesService", () => {
     );
     expect(cancelHook.tryCloseActivity).not.toHaveBeenCalled();
     expect(prisma.activity.updateMany).not.toHaveBeenCalled();
+    expectNotEnqueued();
   });
 
   it("cancel published enters closing(cancelled) with reason then lands on cancelled", async () => {
@@ -474,6 +519,7 @@ describe("ActivitiesService", () => {
       data: { lifecycle: ActivityLifecycle.cancelled, closeTarget: null },
     });
     expect(result.lifecycle).toBe(ActivityLifecycle.cancelled);
+    expectEnqueuedOnceInTransaction();
   });
 
   it("cancel published stays closing when refunds are incomplete", async () => {
@@ -490,6 +536,7 @@ describe("ActivitiesService", () => {
 
     expect(prisma.activity.updateMany).toHaveBeenCalledTimes(1);
     expect(result.lifecycle).toBe(ActivityLifecycle.closing);
+    expectEnqueuedOnceInTransaction();
   });
 
   it("cancel draft goes straight to cancelled without closing", async () => {
@@ -511,6 +558,7 @@ describe("ActivitiesService", () => {
     });
     expect(cancelHook.tryCloseActivity).not.toHaveBeenCalled();
     expect(result.lifecycle).toBe(ActivityLifecycle.cancelled);
+    expectEnqueuedOnceInTransaction();
   });
 
   it("cancel rejects closing activity", async () => {
@@ -524,6 +572,7 @@ describe("ActivitiesService", () => {
       "Cannot cancel from current state",
     );
     expect(prisma.activity.updateMany).not.toHaveBeenCalled();
+    expectNotEnqueued();
   });
 
   it("cancel rejects when published activity endAt has passed", async () => {
@@ -540,6 +589,33 @@ describe("ActivitiesService", () => {
     );
     expect(cancelHook.tryCloseActivity).not.toHaveBeenCalled();
     expect(prisma.activity.updateMany).not.toHaveBeenCalled();
+    expectNotEnqueued();
+  });
+
+  it("cancel published rejects with 409 when another request already left published", async () => {
+    prisma.activity.findFirst.mockResolvedValue(publishedRow);
+    prisma.activity.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(service.cancel("user-1", "act-1")).rejects.toThrow(
+      "Cannot cancel from current state",
+    );
+    expect(prisma.activity.updateMany).toHaveBeenCalledTimes(1);
+    expect(cancelHook.tryCloseActivity).not.toHaveBeenCalled();
+    expectNotEnqueued();
+  });
+
+  it("cancel draft rejects with 409 and does not enqueue when another request already left draft", async () => {
+    prisma.activity.findFirst.mockResolvedValue({
+      ...publishedRow,
+      lifecycle: ActivityLifecycle.draft,
+    });
+    prisma.activity.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(service.cancel("user-1", "act-1")).rejects.toThrow(
+      "Cannot cancel from current state",
+    );
+    expect(prisma.activity.updateMany).toHaveBeenCalledTimes(1);
+    expectNotEnqueued();
   });
 
   it("finishClosing is a no-op when activity is not closing", async () => {
@@ -553,5 +629,29 @@ describe("ActivitiesService", () => {
     expect(result.lifecycle).toBe(ActivityLifecycle.draft);
     expect(cancelHook.tryCloseActivity).not.toHaveBeenCalled();
     expect(prisma.activity.updateMany).not.toHaveBeenCalled();
+    expectNotEnqueued();
+  });
+
+  it("finishClosing does not enqueue activity_cancelled", async () => {
+    prisma.activity.findUniqueOrThrow
+      .mockResolvedValueOnce({
+        ...publishedRow,
+        lifecycle: ActivityLifecycle.closing,
+        closeTarget: ActivityCloseTarget.draft,
+      })
+      .mockResolvedValueOnce({
+        ...publishedRow,
+        lifecycle: ActivityLifecycle.draft,
+      });
+    cancelHook.tryCloseActivity.mockResolvedValue({ complete: true });
+    prisma.activity.updateMany.mockResolvedValue({ count: 1 });
+
+    const result = await service.finishClosing("act-1");
+
+    // 确认 finishClosing 确实走完了关单落地，而不是提前返回
+    expect(cancelHook.tryCloseActivity).toHaveBeenCalledWith("act-1");
+    expect(prisma.activity.updateMany).toHaveBeenCalledTimes(1);
+    expect(result.lifecycle).toBe(ActivityLifecycle.draft);
+    expectNotEnqueued();
   });
 });

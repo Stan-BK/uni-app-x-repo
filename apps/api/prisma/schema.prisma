@@ -114,6 +114,7 @@ model Withdrawal {
 enum SubscribeMessageKind {
   registration_confirmed
   activity_starting
+  activity_cancelled
 }
 
 enum SubscribeMessageJobStatus {
