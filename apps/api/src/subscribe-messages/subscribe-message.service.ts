@@ -34,6 +34,8 @@ const TEMPLATE_ENV_BY_KIND: Record<string, string> = {
     "WEIXIN_SUBSCRIBE_TMPL_REGISTRATION_CONFIRMED",
   [SubscribeMessageKind.ActivityStarting]:
     "WEIXIN_SUBSCRIBE_TMPL_ACTIVITY_STARTING",
+  [SubscribeMessageKind.ActivityCancelled]:
+    "WEIXIN_SUBSCRIBE_TMPL_ACTIVITY_CANCELLED",
 };
 
 type JobWithRelations = Prisma.SubscribeMessageJobGetPayload<{
@@ -57,10 +59,44 @@ export class SubscribeMessageService {
   ) {}
 
   async scan(now = new Date()): Promise<void> {
+    // 活动已重新上架或已结束：未发出的取消通知不再有意义，先收回，避免占用批次名额。
+    await this.prisma.subscribeMessageJob.updateMany({
+      where: {
+        status: SubscribeMessageJobStatus.pending,
+        kind: SubscribeMessageKind.ActivityCancelled,
+        registration: {
+          activity: {
+            lifecycle: {
+              in: [ActivityLifecycle.published, ActivityLifecycle.ended],
+            },
+          },
+        },
+      },
+      data: { status: SubscribeMessageJobStatus.cancelled },
+    });
+
     const jobs = await this.prisma.subscribeMessageJob.findMany({
       where: {
         status: SubscribeMessageJobStatus.pending,
         dueAt: { lte: now },
+        // closing（退款中）的取消通知不进入批次，等落到最终状态再发。
+        OR: [
+          { kind: { not: SubscribeMessageKind.ActivityCancelled } },
+          {
+            kind: SubscribeMessageKind.ActivityCancelled,
+            registration: {
+              activity: {
+                lifecycle: {
+                  in: [
+                    ActivityLifecycle.draft,
+                    ActivityLifecycle.cancelled,
+                    ActivityLifecycle.removed,
+                  ],
+                },
+              },
+            },
+          },
+        ],
       },
       orderBy: { dueAt: "asc" },
       take: SUBSCRIBE_SCAN_BATCH_SIZE,
@@ -95,16 +131,38 @@ export class SubscribeMessageService {
     const { registration } = job;
     const { activity } = registration;
 
-    const stale =
-      registration.status !== RegistrationStatus.confirmed ||
-      activity.lifecycle !== ActivityLifecycle.published ||
-      (activity.endAt != null && now >= activity.endAt) ||
-      (job.kind === SubscribeMessageKind.ActivityStarting &&
-        activity.startAt != null &&
-        now >= activity.startAt);
-    if (stale) {
-      await this.mark(job.id, { status: SubscribeMessageJobStatus.cancelled });
-      return;
+    if (job.kind === SubscribeMessageKind.ActivityCancelled) {
+      // 退款中：保持 pending，等活动落到最终状态。
+      if (activity.lifecycle === ActivityLifecycle.closing) {
+        return;
+      }
+      // 重新上架或已结束：不再通知。
+      if (
+        activity.lifecycle === ActivityLifecycle.published ||
+        activity.lifecycle === ActivityLifecycle.ended
+      ) {
+        await this.mark(job.id, { status: SubscribeMessageJobStatus.cancelled });
+        return;
+      }
+      if (
+        activity.lifecycle !== ActivityLifecycle.draft &&
+        activity.lifecycle !== ActivityLifecycle.cancelled &&
+        activity.lifecycle !== ActivityLifecycle.removed
+      ) {
+        return;
+      }
+    } else {
+      const stale =
+        registration.status !== RegistrationStatus.confirmed ||
+        activity.lifecycle !== ActivityLifecycle.published ||
+        (activity.endAt != null && now >= activity.endAt) ||
+        (job.kind === SubscribeMessageKind.ActivityStarting &&
+          activity.startAt != null &&
+          now >= activity.startAt);
+      if (stale) {
+        await this.mark(job.id, { status: SubscribeMessageJobStatus.cancelled });
+        return;
+      }
     }
 
     const openId = registration.user.identities.find(

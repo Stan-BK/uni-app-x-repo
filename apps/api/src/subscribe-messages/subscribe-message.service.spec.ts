@@ -65,15 +65,17 @@ describe("SubscribeMessageService", () => {
       updateMany: vi.fn(),
     },
   };
+  const defaultConfigGet = (key: string) => {
+    const env: Record<string, string> = {
+      WEIXIN_SUBSCRIBE_TMPL_REGISTRATION_CONFIRMED: "tmpl-confirmed",
+      WEIXIN_SUBSCRIBE_TMPL_ACTIVITY_STARTING: "tmpl-starting",
+      WEIXIN_SUBSCRIBE_TMPL_ACTIVITY_CANCELLED: "tmpl-cancelled",
+      WEIXIN_SUBSCRIBE_MINIPROGRAM_STATE: "developer",
+    };
+    return env[key];
+  };
   const config = {
-    get: vi.fn((key: string) => {
-      const env: Record<string, string> = {
-        WEIXIN_SUBSCRIBE_TMPL_REGISTRATION_CONFIRMED: "tmpl-confirmed",
-        WEIXIN_SUBSCRIBE_TMPL_ACTIVITY_STARTING: "tmpl-starting",
-        WEIXIN_SUBSCRIBE_MINIPROGRAM_STATE: "developer",
-      };
-      return env[key];
-    }),
+    get: vi.fn(defaultConfigGet),
   };
   let weixin: FakeWeixinSubscribe;
   let service: SubscribeMessageService;
@@ -82,17 +84,26 @@ describe("SubscribeMessageService", () => {
     prisma.subscribeMessageJob.findMany.mockResolvedValue(jobs);
   }
 
-  function lastUpdateData(index = 0) {
+  function lastUpdateData() {
+    const calls = prisma.subscribeMessageJob.updateMany.mock.calls;
     return (
-      prisma.subscribeMessageJob.updateMany.mock.calls[index][0] as {
+      calls[calls.length - 1][0] as {
         where: { id: string; status: string };
         data: Record<string, unknown>;
       }
     ).data;
   }
 
+  /** 扫描开头有一次批量收回，按 id 过滤出针对单个任务的更新。 */
+  function updatesForJob(id: string) {
+    return prisma.subscribeMessageJob.updateMany.mock.calls.filter(
+      (call) => (call[0] as { where: { id?: string } }).where.id === id,
+    );
+  }
+
   beforeEach(() => {
     vi.clearAllMocks();
+    config.get.mockImplementation(defaultConfigGet);
     prisma.subscribeMessageJob.updateMany.mockResolvedValue({ count: 1 });
     weixin = new FakeWeixinSubscribe();
     service = new SubscribeMessageService(prisma as never, weixin, config as never);
@@ -209,7 +220,8 @@ describe("SubscribeMessageService", () => {
     ]);
     await service.scan(now);
     expect(weixin.sent).toHaveLength(1);
-    expect(prisma.subscribeMessageJob.updateMany).toHaveBeenCalledTimes(1);
+    expect(updatesForJob("job-1")).toHaveLength(1);
+    expect(updatesForJob("job-2")).toHaveLength(0);
   });
 
   it("guards updates with status pending and tolerates 0 rows", async () => {
@@ -217,12 +229,181 @@ describe("SubscribeMessageService", () => {
     prisma.subscribeMessageJob.updateMany.mockResolvedValue({ count: 0 });
     await expect(service.scan(now)).resolves.toBeUndefined();
     expect(weixin.sent).toHaveLength(1);
-    const arg = prisma.subscribeMessageJob.updateMany.mock.calls[0][0] as {
-      where: { id: string; status: string };
-    };
-    expect(arg.where).toEqual({
+    const arg = prisma.subscribeMessageJob.updateMany.mock.calls
+      .map((call) => call[0] as { where: { id?: string; status: string } })
+      .find((item) => item.where.id === "job-1");
+    expect(arg?.where).toEqual({
       id: "job-1",
       status: SubscribeMessageJobStatus.pending,
     });
+  });
+
+  it("cancels unsent activity_cancelled when the activity is published or ended before sending", async () => {
+    seed([]);
+    await service.scan(now);
+    expect(prisma.subscribeMessageJob.updateMany).toHaveBeenCalledWith({
+      where: {
+        status: SubscribeMessageJobStatus.pending,
+        kind: SubscribeMessageKind.ActivityCancelled,
+        registration: {
+          activity: {
+            lifecycle: {
+              in: [ActivityLifecycle.published, ActivityLifecycle.ended],
+            },
+          },
+        },
+      },
+      data: { status: SubscribeMessageJobStatus.cancelled },
+    });
+    expect(weixin.sent).toHaveLength(0);
+  });
+
+  it("asks only for due jobs, excluding activity_cancelled still in closing", async () => {
+    seed([]);
+    await service.scan(now);
+    expect(prisma.subscribeMessageJob.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          status: SubscribeMessageJobStatus.pending,
+          dueAt: { lte: now },
+          OR: [
+            { kind: { not: SubscribeMessageKind.ActivityCancelled } },
+            {
+              kind: SubscribeMessageKind.ActivityCancelled,
+              registration: {
+                activity: {
+                  lifecycle: {
+                    in: [
+                      ActivityLifecycle.draft,
+                      ActivityLifecycle.cancelled,
+                      ActivityLifecycle.removed,
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+        },
+        take: 50,
+      }),
+    );
+  });
+
+  it("sends activity_cancelled after the activity is draft even if the registration is cancelled", async () => {
+    seed([
+      makeJob({
+        kind: SubscribeMessageKind.ActivityCancelled,
+        registrationStatus: RegistrationStatus.cancelled,
+        lifecycle: ActivityLifecycle.draft,
+      }),
+    ]);
+    await service.scan(now);
+    expect(weixin.sent).toEqual([
+      expect.objectContaining({
+        openId: "oid-1",
+        templateId: "tmpl-cancelled",
+        page: "pages/mine/registrations",
+      }),
+    ]);
+    expect(weixin.sent[0].data.thing1.value).toBe("周末羽毛球");
+    expect(weixin.sent[0].data.thing3.value).toBe("体育馆");
+    expect(lastUpdateData()).toMatchObject({
+      status: SubscribeMessageJobStatus.sent,
+      sentAt: now,
+    });
+  });
+
+  it.each([ActivityLifecycle.cancelled, ActivityLifecycle.removed])(
+    "sends activity_cancelled when lifecycle is %s",
+    async (lifecycle) => {
+      seed([
+        makeJob({
+          kind: SubscribeMessageKind.ActivityCancelled,
+          registrationStatus: RegistrationStatus.cancelled,
+          lifecycle,
+        }),
+      ]);
+      await service.scan(now);
+      expect(weixin.sent).toHaveLength(1);
+    },
+  );
+
+  it("leaves a closing activity_cancelled job pending when it is loaded anyway", async () => {
+    seed([
+      makeJob({
+        kind: SubscribeMessageKind.ActivityCancelled,
+        registrationStatus: RegistrationStatus.cancelled,
+        lifecycle: ActivityLifecycle.closing,
+      }),
+    ]);
+    await service.scan(now);
+    expect(weixin.sent).toHaveLength(0);
+    expect(updatesForJob("job-1")).toHaveLength(0);
+  });
+
+  it("cancels activity_cancelled without sending when the loaded activity is published again", async () => {
+    seed([
+      makeJob({
+        kind: SubscribeMessageKind.ActivityCancelled,
+        registrationStatus: RegistrationStatus.cancelled,
+        lifecycle: ActivityLifecycle.published,
+      }),
+    ]);
+    await service.scan(now);
+    expect(weixin.sent).toHaveLength(0);
+    expect(lastUpdateData()).toMatchObject({
+      status: SubscribeMessageJobStatus.cancelled,
+    });
+  });
+
+  it("skips activity_cancelled when the template id is blank", async () => {
+    config.get.mockImplementation((key: string) =>
+      key === "WEIXIN_SUBSCRIBE_TMPL_ACTIVITY_CANCELLED"
+        ? "  "
+        : defaultConfigGet(key),
+    );
+    seed([
+      makeJob({
+        kind: SubscribeMessageKind.ActivityCancelled,
+        registrationStatus: RegistrationStatus.cancelled,
+        lifecycle: ActivityLifecycle.removed,
+      }),
+    ]);
+    await service.scan(now);
+    expect(weixin.sent).toHaveLength(0);
+    expect(lastUpdateData()).toMatchObject({
+      status: SubscribeMessageJobStatus.skipped,
+    });
+  });
+
+  it.each([40037, 47003])("skips errcode %s without retry", async (errcode) => {
+    seed([
+      makeJob({
+        kind: SubscribeMessageKind.ActivityCancelled,
+        registrationStatus: RegistrationStatus.cancelled,
+        lifecycle: ActivityLifecycle.removed,
+      }),
+    ]);
+    weixin.nextError = new WeixinSubscribeSendError(errcode);
+    await service.scan(now);
+    expect(lastUpdateData()).toMatchObject({
+      status: SubscribeMessageJobStatus.skipped,
+    });
+  });
+
+  it("holds activity_cancelled until the next tick when this openId already sent", async () => {
+    seed([
+      makeJob({ id: "job-1" }),
+      makeJob({
+        id: "job-2",
+        kind: SubscribeMessageKind.ActivityCancelled,
+        registrationStatus: RegistrationStatus.cancelled,
+        lifecycle: ActivityLifecycle.draft,
+      }),
+    ]);
+    await service.scan(now);
+    expect(weixin.sent).toHaveLength(1);
+    expect(weixin.sent[0].templateId).toBe("tmpl-confirmed");
+    expect(updatesForJob("job-2")).toHaveLength(0);
   });
 });
