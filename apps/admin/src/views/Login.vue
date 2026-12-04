@@ -13,7 +13,7 @@ const loading = ref(false);
 
 const form = reactive({
   email: "admin@example.com",
-  password: "ChangeMeNow!",
+  password: "",
 });
 
 const rules: FormRules = {
