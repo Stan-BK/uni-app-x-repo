@@ -226,6 +226,19 @@
 
 ---
 
+## P1-7 活动地点打开地图
+
+**ADR：** 无（不涉及跨模块选型）  
+**设计：** [docs/superpowers/specs/2026-12-04-activity-place-map-design.md](./superpowers/specs/2026-12-04-activity-place-map-design.md)  
+**计划：** 待 writing-plans 产出
+
+- [x] `adapters/map.ts`：有坐标时 `uni.openLocation`，无坐标或失败时降级复制地址
+- [x] 活动详情页地点可点击，无地点时不可点击（微信开发者工具与 H5 手测待人工执行）
+
+**验收：** 见设计规格 §10。不改后端与接口。
+
+---
+
 ## P1（后置）
 
 分类等高级筛选、举报、统计看板。  
