@@ -15,7 +15,7 @@ P0～P1-4 已覆盖活动发现、报名、支付结算与订阅消息。产品�
 2. **单一 Community 领域（Nest + Prisma）。** 实体含 `Post`、`PostImage`、`PostActivityLink`、`Comment`、`Like`（`targetType` + `targetId`）、`Notification`。不上独立服务；不上 Redis/MQ。
 3. **软删除。** 作者可删自己的动态/评论；Admin 可删任意（API + 审计，沿用 ADR-0008）。列表与计数忽略已删；深链返回已删除业务码/文案。
 4. **评论最多两级。** `parentId` 仅指向一级评论；对二级再回复仍挂一级。
-5. **活动关联 0～3。** 创建时活动须满足 ADR-0006 可发现条件（`published` 且未结束）；存储外键；日后活动不可见时保留链接、展示降级。
+5. **活动关联 0～3。** 创建时活动须为「可关联」状态：`lifecycle` 属于 `published` / `closing` / `ended`（含已结束活动；排除 `draft`、`cancelled`、`removed`），**不再**要求满足 ADR-0006 的「未结束」可发现条件（2026-12-04 修订，原为 `published` 且未结束）；存储外键；日后活动取消/下架时保留链接、展示降级。候选列表按开始时间倒序。
 6. **热门为时间衰减分。** 公式与常量见规格 §3.6（48h 半衰期量级 + 固定 gravity）；`sort=latest|hot`。
 7. **转发仅微信分享。** 小程序适配层分享动态详情；不建站内转发实体、不记分享次数。
 8. **媒体走本地 uploads。** `POST /me/uploads/community`，动态 ≤3 图、评论 ≤1 图；配置齐 `OSS_*` 后新图走 OSS（见 [2026-11-30 OSS 切片](../superpowers/specs/2026-11-30-oss-server-upload-design.md)），未配则仍落本地；CDN 后置（ADR-0010 阶段 B 尾巴）。

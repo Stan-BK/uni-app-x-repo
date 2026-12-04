@@ -295,7 +295,7 @@ describe("PostsService", () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
-    it("活动不可发现 → BadRequest", async () => {
+    it("活动不可关联（草稿/已取消/已下架等）→ BadRequest", async () => {
       prisma.activity.findMany.mockResolvedValue([{ id: "a1", title: "T" }]);
       await expect(
         service.create("u1", {
@@ -305,8 +305,10 @@ describe("PostsService", () => {
         }),
       ).rejects.toBeInstanceOf(BadRequestException);
       const where = prisma.activity.findMany.mock.calls[0][0].where;
-      expect(where.lifecycle).toBe("published");
-      expect(where.endAt.gt).toBeInstanceOf(Date);
+      expect(where.lifecycle).toEqual({
+        in: ["published", "closing", "ended"],
+      });
+      expect(where.endAt).toBeUndefined();
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
@@ -582,8 +584,11 @@ describe("PostsService", () => {
         pageSize: 20,
       });
       const args = prisma.activity.findMany.mock.calls[0][0];
-      expect(args.where.lifecycle).toBe("published");
-      expect(args.where.endAt.gt).toBeInstanceOf(Date);
+      expect(args.where.lifecycle).toEqual({
+        in: ["published", "closing", "ended"],
+      });
+      expect(args.where.endAt).toBeUndefined();
+      expect(args.orderBy).toEqual({ startAt: "desc" });
       expect(args.where.title).toEqual({
         contains: "徒",
         mode: "insensitive",

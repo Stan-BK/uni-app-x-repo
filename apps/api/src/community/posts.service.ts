@@ -135,7 +135,7 @@ export class PostsService {
     if (!imageUrls.every(isCommunityUploadUrl)) {
       throw new BadRequestException("图片地址无效");
     }
-    await this.assertDiscoverableActivities(activityIds, new Date());
+    await this.assertLinkableActivities(activityIds);
 
     const row = await this.prisma.$transaction((tx) =>
       tx.post.create({
@@ -217,7 +217,7 @@ export class PostsService {
     const paging = normalizePaging({ page });
     const keyword = q?.trim() ?? "";
     const where = {
-      ...this.discoverableWhere(new Date()),
+      ...this.linkableWhere(),
       ...(keyword
         ? { title: { contains: keyword, mode: "insensitive" as const } }
         : {}),
@@ -225,7 +225,7 @@ export class PostsService {
     const [items, total] = await Promise.all([
       this.prisma.activity.findMany({
         where,
-        orderBy: { startAt: "asc" },
+        orderBy: { startAt: "desc" },
         skip: (paging.page - 1) * paging.pageSize,
         take: paging.pageSize,
         select: { id: true, title: true },
@@ -312,18 +312,23 @@ export class PostsService {
     );
   }
 
-  /** 与 PublicActivitiesService.publicListWhere 一致（ADR-0006） */
-  private discoverableWhere(now: Date) {
+  /** 可关联活动：未取消/未下架/非草稿，已结束也可关联（ADR-0016 §5） */
+  private linkableWhere() {
     return {
-      lifecycle: ActivityLifecycle.published,
-      endAt: { gt: now },
+      lifecycle: {
+        in: [
+          ActivityLifecycle.published,
+          ActivityLifecycle.closing,
+          ActivityLifecycle.ended,
+        ],
+      },
     };
   }
 
-  private async assertDiscoverableActivities(ids: string[], now: Date) {
+  private async assertLinkableActivities(ids: string[]) {
     if (ids.length === 0) return;
     const found = await this.prisma.activity.findMany({
-      where: { id: { in: ids }, ...this.discoverableWhere(now) },
+      where: { id: { in: ids }, ...this.linkableWhere() },
       select: { id: true },
     });
     if (found.length !== ids.length) {

@@ -33,7 +33,7 @@
 | 图片上限 | 动态 ≤3；评论 ≤1；本地 `uploads/`，OSS 后置 |
 | 删除 | **软删**；作者删自己的；**Admin 可删任意**；列表不可见；深链提示「已删除」 |
 | 评论树 | 最多两级；对回复再回仍挂在一级评论下（`parentId` = 一级） |
-| `#` 活动 | 0～3；仅 `lifecycle=published` 且 `now < endAt`（与 ADR-0006 可发现一致）；搜索选择，非正文自由弱匹配 |
+| `#` 活动 | 0～3；`lifecycle ∈ {published, closing, ended}`（排除 draft/cancelled/removed，不要求未结束；2026-12-04 修订，见 ADR-0016 §5）；搜索选择，非正文自由弱匹配 |
 | 通知 | 赞动态、赞评论、评动态、回复评论；一事一行不聚合；无微信订阅推送 |
 | 字数 | 动态 ≤200 Unicode 码元；评论 ≤100（JS `string.length`，trim 后） |
 | 内容最低要求 | 正文非空 **或** 至少 1 张图 |
@@ -221,7 +221,7 @@ Admin 列表 UI 后置打磨；API 本期必备。
 
 ### 4.7 活动选择辅助
 
-复用或薄封装可发现活动搜索（标题 `q`），供编辑页选 `#`：仅返回 ADR-0006 列表可见活动。可 `GET /community/activity-candidates?q=&page=`。
+按标题 `q` 搜索可关联活动，供编辑页选 `#`：返回 `published`/`closing`/`ended` 活动，按 `startAt` 倒序（ADR-0016 §5）。可 `GET /community/activity-candidates?q=&page=`。
 
 ## 5. 小程序
 
