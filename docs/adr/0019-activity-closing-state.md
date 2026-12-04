@@ -23,7 +23,7 @@
 
 5. **完成条件。** 该活动下没有 `pending` 支付单，且没有「已支付且退款未成功」的订单。满足后才把 `closing` 改为 `closeTarget`。
 
-6. **`closing` 期间的限制。** 拒绝新报名、新支付、再次拉起支付（错误码 `ACTIVITY_CLOSING`）；公开列表不展示，公开详情与 `cancelled` 一样返回无正文错误态；参与者不可主动取消报名、不可签到；所有者只读；不发订阅消息。
+6. **`closing` 期间的限制。** 拒绝新报名、新支付、再次拉起支付（错误码 `ACTIVITY_CLOSING`）；公开列表不展示，公开详情与 `cancelled` 一样返回无正文错误态；参与者不可主动取消报名、不可签到；所有者只读；退款中不调用微信发送订阅消息。`activity_cancelled` 任务可在进入 `closing` 时写入，但须等到落到 `draft` / `cancelled` / `removed` 才发送，见 [ADR-0025](./0025-activity-cancel-subscribe-message.md)。
 
 7. **结算不处理 `closing`。** 结算判定与扫描都排除 `closing`，避免 `endAt` 已过的 `closing(target=draft)` 被误结算。`closeTarget=cancelled` 落到 `cancelled` 后，按 ADR-0014 照常结算；`closeTarget=draft` 落到 `draft` 后不结算（ADR-0014 决策 4 不变）。
 

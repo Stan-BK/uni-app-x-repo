@@ -184,8 +184,9 @@
 
 - [x] 报名点击一次授权两个一次性模板（适配层；H5 空操作）  
 - [x] `confirmed` 入队 + 进程内扫描发送（开始前 1 小时；失败不挡报名）  
+- [ ] 活动取消订阅消息（取消活动 / 退回草稿 / 运营下架；ADR-0025）
 
-**验收：** 见设计规格 §8。支付结果通知、取消/退款通知不做。计划：[docs/superpowers/plans/2026-11-02-subscribe-message.md](./superpowers/plans/2026-11-02-subscribe-message.md)
+**验收：** 报名成功与开场提醒见设计规格 §8。支付结果与退款到账通知不做。活动取消通知见 [ADR-0025](./adr/0025-activity-cancel-subscribe-message.md) 与 [规格](./superpowers/specs/2026-12-04-activity-cancel-subscribe-message-design.md)。
 
 ---
 
