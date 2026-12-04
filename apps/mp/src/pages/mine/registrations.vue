@@ -115,7 +115,7 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
-import { onShow } from "@dcloudio/uni-app";
+import { onPullDownRefresh, onShow } from "@dcloudio/uni-app";
 import EdTabBar from "@/components/ed-tab-bar/ed-tab-bar.vue";
 import EdPageBg from "@/components/ed-page-bg/ed-page-bg.vue";
 import ActivityListCard from "@/components/activity-list-card/activity-list-card.vue";
@@ -359,6 +359,18 @@ onShow(() => {
   if (!shouldLoad) return;
   void loadRegistrations({ silent: items.value.length > 0 });
   void loadWallet({ silent: walletHasValue() });
+});
+
+onPullDownRefresh(async () => {
+  try {
+    if (!user.isLoggedIn) return;
+    await Promise.all([
+      loadRegistrations({ silent: items.value.length > 0 }),
+      loadWallet({ silent: walletHasValue() }),
+    ]);
+  } finally {
+    uni.stopPullDownRefresh();
+  }
 });
 </script>
 

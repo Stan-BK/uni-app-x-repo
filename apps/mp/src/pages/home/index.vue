@@ -169,7 +169,12 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { onPageScroll, onReachBottom, onShow } from "@dcloudio/uni-app";
+import {
+  onPageScroll,
+  onPullDownRefresh,
+  onReachBottom,
+  onShow,
+} from "@dcloudio/uni-app";
 import EdTabBar from "@/components/ed-tab-bar/ed-tab-bar.vue";
 import ActivityListCard from "@/components/activity-list-card/activity-list-card.vue";
 import EdHotDeck from "@/components/ed-hot-deck/ed-hot-deck.vue";
@@ -429,6 +434,13 @@ onPageScroll(() => {
 });
 onReachBottom(() => {
   loadMore();
+});
+onPullDownRefresh(async () => {
+  try {
+    await Promise.all([load({ reset: true }), loadHot(), refreshUnread()]);
+  } finally {
+    uni.stopPullDownRefresh();
+  }
 });
 </script>
 
