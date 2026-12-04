@@ -1,6 +1,11 @@
 import { ConflictException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import { ActivityLifecycle, RegistrationStatus } from "@prisma/client";
+import {
+  ActivityLifecycle,
+  RefundReason,
+  RefundStatus,
+  RegistrationStatus,
+} from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { REGISTRATION_CANCEL_HOOK } from "../activities/registration-cancel.hook";
 import { PrismaService } from "../prisma/prisma.service";
@@ -79,7 +84,23 @@ describe("AdminActivitiesService", () => {
     expect(auditCreate).toHaveBeenCalledTimes(1);
     expect(result.lifecycle).toBe(ActivityLifecycle.removed);
     expect(prisma.registration.findMany).toHaveBeenCalledWith({
-      where: { activityId: "act-1", status: RegistrationStatus.confirmed },
+      where: {
+        activityId: "act-1",
+        OR: [
+          { status: RegistrationStatus.confirmed },
+          {
+            status: RegistrationStatus.cancelled,
+            paymentOrders: {
+              some: {
+                refund: {
+                  reason: RefundReason.activity_closed,
+                  status: RefundStatus.succeeded,
+                },
+              },
+            },
+          },
+        ],
+      },
       select: { id: true },
     });
     expect(subscribeMessageJobs.enqueueActivityCancelledForIds).toHaveBeenCalledWith(
@@ -95,6 +116,97 @@ describe("AdminActivitiesService", () => {
     expect(cancelHook.closeActivity.mock.invocationCallOrder[0]).toBeLessThan(
       subscribeMessageJobs.enqueueActivityCancelledForIds.mock.invocationCallOrder[0],
     );
+  });
+
+  it("remove collects registrations already refunded by an earlier failed attempt, scoped to publishedAt", async () => {
+    const publishedAt = new Date("2030-05-01T00:00:00.000Z");
+    prisma.activity.findUnique.mockResolvedValue({
+      id: "act-1",
+      lifecycle: ActivityLifecycle.published,
+      publishedAt,
+      endAt: new Date(Date.now() + 86_400_000),
+    });
+    prisma.activity.updateMany.mockResolvedValue({ count: 1 });
+    prisma.activity.findUniqueOrThrow.mockResolvedValue({
+      id: "act-1",
+      lifecycle: ActivityLifecycle.removed,
+    });
+    // reg-a：首轮退款成功已 cancelled；reg-b：仍 confirmed（首轮退款失败）
+    prisma.registration.findMany.mockResolvedValue([
+      { id: "reg-a" },
+      { id: "reg-b" },
+    ]);
+
+    await service.remove("act-1", "admin-1", { reason: "违规" });
+
+    expect(prisma.registration.findMany).toHaveBeenCalledWith({
+      where: {
+        activityId: "act-1",
+        OR: [
+          { status: RegistrationStatus.confirmed },
+          {
+            status: RegistrationStatus.cancelled,
+            paymentOrders: {
+              some: {
+                refund: {
+                  reason: RefundReason.activity_closed,
+                  status: RefundStatus.succeeded,
+                  createdAt: { gte: publishedAt },
+                },
+              },
+            },
+          },
+        ],
+      },
+      select: { id: true },
+    });
+    expect(subscribeMessageJobs.enqueueActivityCancelledForIds).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        activityId: "act-1",
+        registrationIds: ["reg-a", "reg-b"],
+      }),
+    );
+  });
+
+  it("remove of an already ended activity still removes and audits but sends no notification", async () => {
+    prisma.activity.findUnique.mockResolvedValue({
+      id: "act-1",
+      lifecycle: ActivityLifecycle.published,
+      publishedAt: new Date("2030-01-01T00:00:00.000Z"),
+      endAt: new Date(Date.now() - 1000),
+    });
+    prisma.activity.updateMany.mockResolvedValue({ count: 1 });
+    prisma.activity.findUniqueOrThrow.mockResolvedValue({
+      id: "act-1",
+      lifecycle: ActivityLifecycle.removed,
+    });
+
+    const result = await service.remove("act-1", "admin-1", { reason: "违规" });
+
+    expect(result.lifecycle).toBe(ActivityLifecycle.removed);
+    expect(cancelHook.closeActivity).toHaveBeenCalledWith("act-1");
+    expect(auditCreate).toHaveBeenCalledTimes(1);
+    expect(prisma.registration.findMany).not.toHaveBeenCalled();
+    expect(subscribeMessageJobs.enqueueActivityCancelledForIds).not.toHaveBeenCalled();
+  });
+
+  it("remove of a not yet ended activity enqueues", async () => {
+    prisma.activity.findUnique.mockResolvedValue({
+      id: "act-1",
+      lifecycle: ActivityLifecycle.published,
+      publishedAt: null,
+      endAt: new Date(Date.now() + 86_400_000),
+    });
+    prisma.activity.updateMany.mockResolvedValue({ count: 1 });
+    prisma.activity.findUniqueOrThrow.mockResolvedValue({
+      id: "act-1",
+      lifecycle: ActivityLifecycle.removed,
+    });
+
+    await service.remove("act-1", "admin-1", { reason: "违规" });
+
+    expect(subscribeMessageJobs.enqueueActivityCancelledForIds).toHaveBeenCalledTimes(1);
   });
 
   it("remove rejects without audit when activity left published concurrently", async () => {

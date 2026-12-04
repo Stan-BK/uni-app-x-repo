@@ -17,6 +17,7 @@ import { logBusinessEvent } from "../common/log-business-event";
 import { PrismaService } from "../prisma/prisma.service";
 import { SubscribeMessageJobs } from "../subscribe-messages/subscribe-message.jobs";
 import { isActivityCategory } from "./activity-categories";
+import { isActivityTimeEnded } from "./activity-ended";
 import type { UpsertActivityDto } from "./dto/upsert-activity.dto";
 import {
   REGISTRATION_CANCEL_HOOK,
@@ -148,19 +149,8 @@ export class ActivitiesService {
     return { registrationDeadlineAt: activity.endAt };
   }
 
-  /** ADR-0005：published 且 now >= endAt 视为已结束（读时计算） */
-  private isTimeEnded(
-    activity: Pick<Activity, "lifecycle" | "endAt">,
-    now = new Date(),
-  ): boolean {
-    if (activity.lifecycle === ActivityLifecycle.ended) return true;
-    if (activity.lifecycle !== ActivityLifecycle.published) return false;
-    if (!activity.endAt) return false;
-    return now >= activity.endAt;
-  }
-
   private assertNotEnded(activity: Pick<Activity, "lifecycle" | "endAt">) {
-    if (this.isTimeEnded(activity)) {
+    if (isActivityTimeEnded(activity)) {
       throw new ConflictException("Cannot modify ended activity");
     }
   }
