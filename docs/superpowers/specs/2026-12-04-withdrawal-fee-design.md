@@ -1,7 +1,7 @@
 # 提现手续费与结算抽成取消设计规格
 
 - **日期：** 2026-12-04
-- **状态：** Implemented（代码与自动化测试已完成；DB 集成与小程序手测待执行）
+- **状态：** Implemented（代码、自动化测试、DB 集成与小程序手测均已完成，2026-12-04 验证通过）
 - **实现计划：** [提现手续费实现计划](../plans/2026-12-04-withdrawal-fee.md)
 - **关联：** [ADR-0023](../../adr/0023-withdrawal-fee-and-settlement-fee-removal.md)、[ADR-0014](../../adr/0014-paid-registration-and-settlement.md)、[ADR-0020](../../adr/0020-publisher-withdrawal.md)、[发布者提现设计](./2026-12-02-publisher-withdrawal-design.md)、[钱包明细与待结算设计](./2026-11-11-wallet-ledger-and-pending-design.md)
 
@@ -208,7 +208,7 @@ feeCents       = 0                         // 写入结算单时保留字段，�
 
 ## 11. 文档同步
 
-- `docs/adr/0023-...md`：本次新增，状态 Accepted。
+- `docs/adr/0023-...md`：本次新增，状态 Implemented。
 - `docs/adr/0014-...md`：决策 5 中「平台抽成」改为注明「已由 ADR-0023 取消」。
 - `docs/adr/0020-...md`：
   - 决策 3 的金额下限改为 1 元，注明由 ADR-0023 修订。
@@ -260,7 +260,7 @@ feeCents       = 0                         // 写入结算单时保留字段，�
 - 迁移为纯加列 + 回填，可在线执行。
 - 上线后，已有未结算收费活动的待结算金额会增加，属于产品预期，需在发布说明中提醒运营。
 - 已入账结算与已完成提现不受影响。
-- 微信转账上线前仍需完成 ADR-0020 中的人工验收（真实转账、商户号开通、`notify_url` 联调）。本次变更不改变这些前置。
+- ADR-0020 中的人工验收（真实转账、商户号开通、`notify_url` 联调）已于 2026-12-04 完成。本次变更未改变这些前置。
 
 ## 14. 开放问题
 

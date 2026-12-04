@@ -1,7 +1,7 @@
 # 发布者提现设计规格
 
 - **日期：** 2026-12-02
-- **状态：** Implemented（代码与自动化测试已完成；真实微信转账与商户号配置的人工验收待执行）
+- **状态：** Implemented（代码、自动化测试与真实微信转账、商户号配置的人工验收均已完成，2026-12-04 验证通过）
 - **关联：** [ADR-0020](../../adr/0020-publisher-withdrawal.md)、[ADR-0014](../../adr/0014-paid-registration-and-settlement.md)、[ADR-0019](../../adr/0019-activity-closing-state.md)、[收费报名与结算设计](./2026-10-24-paid-registration-and-settlement-design.md)、[钱包明细与待结算设计](./2026-11-11-wallet-ledger-and-pending-design.md)
 
 ## 1. 目标与范围

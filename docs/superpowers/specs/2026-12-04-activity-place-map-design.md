@@ -1,7 +1,7 @@
 # 活动地点打开地图设计规格
 
 - **日期：** 2026-12-04
-- **状态：** Implemented（代码完成，待人工手测）
+- **状态：** Implemented（代码与人工手测均已完成，2026-12-04 验证通过）
 - **关联 ADR：** 无（不涉及跨模块选型、状态机、权限、支付）
 - **实现计划：** [docs/superpowers/plans/2026-12-04-activity-place-map.md](../plans/2026-12-04-activity-place-map.md)
 - **范围：** 小程序活动详情页的「地点」可点击，打开系统地图；无坐标或无法打开时复制地址。
@@ -119,7 +119,7 @@ GET /public/activities/:id
 ## 9. 文档同步清单
 
 - [x] `docs/roadmap.md` 新增 P1-7，代码项已勾选。
-- [x] 本 spec 状态改为 Implemented（代码完成，待人工手测）。
+- [x] 本 spec 状态改为 Implemented（代码与人工手测均已完成）。
 
 ## 10. 验收
 

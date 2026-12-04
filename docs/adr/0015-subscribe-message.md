@@ -50,9 +50,9 @@ Admin 不改。验收标准见规格 §8。
 - mp：`apps/mp/src/adapters/subscribe.ts`、`apps/mp/src/pages/register/index.vue`
 - 环境变量：`apps/api/.env.example` 中 `WEIXIN_SUBSCRIBE_TMPL_*`（及 `WEIXIN_SUBSCRIBE_MINIPROGRAM_STATE`）；`apps/mp/.env.example` 中 `VITE_WEIXIN_SUBSCRIBE_TMPL_*`
 
-### 待真机/开发者工具验收
+### 真机/开发者工具验收（2026-12-04 已验证）
 
-以下需在微信开发者工具或真机手测，自动化环境未执行：
+以下在微信开发者工具或真机手测，均已于 2026-12-04 验证通过：
 
 1. 微信：配置两个 tmplId，点报名，弹窗同意两个，免费报名后服务通知出现报名成功（扫描约 1 分钟内）。
 2. 只开「开场提醒」：报名成功，无报名成功通知，不报错。

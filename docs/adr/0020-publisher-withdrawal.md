@@ -60,6 +60,6 @@ ADR-0014 开放了收费报名与活动结束后的净额入账（`WalletAccount
   - 创建与查单的边界行为（查不到单时的表现）须在实现阶段用微信沙箱或测试商户号核实。
   - 手续费：微信商家转账无费用（2026-12-04 确认）；平台提现手续费（千分之六）见 [ADR-0023](./0023-withdrawal-fee-and-settlement-fee-removal.md)。
 - 实现入口：后端 `apps/api/src/withdrawals`（发起、同步、回调、扫描）与 `apps/api/src/admin-withdrawals`（只读）；小程序 `apps/mp/src/pages/mine/withdraw.vue`；后台 `apps/admin/src/views/Withdrawals.vue`。
-- 待人工验收：真实微信转账、商户号「商家转账」开通与转账场景报备、`notify_url` 回调联调、24 小时过期退回；未完成前不得视为生产可用。
+- 人工验收（已于 2026-12-04 通过）：真实微信转账、商户号「商家转账」开通与转账场景报备、`notify_url` 回调联调、24 小时过期退回。
 - 不做：支付宝、银行卡、收款人实名采集、批量转账、人工审核队列、Admin 改余额。
 </contents>
