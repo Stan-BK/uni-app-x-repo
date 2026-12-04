@@ -1,5 +1,5 @@
 import { SubscribeMessageKind } from "@activity/shared";
-import { SubscribeMessageJobStatus } from "@prisma/client";
+import { RegistrationStatus, SubscribeMessageJobStatus } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SubscribeMessageJobs } from "./subscribe-message.jobs";
 
@@ -9,6 +9,7 @@ describe("SubscribeMessageJobs", () => {
       upsert: vi.fn(),
       updateMany: vi.fn(),
     },
+    registration: { findMany: vi.fn() },
   };
   const prismaMock = {
     subscribeMessageJob: {
@@ -23,6 +24,7 @@ describe("SubscribeMessageJobs", () => {
     tx.subscribeMessageJob.upsert.mockResolvedValue({});
     tx.subscribeMessageJob.updateMany.mockResolvedValue({ count: 1 });
     prismaMock.subscribeMessageJob.updateMany.mockResolvedValue({ count: 1 });
+    tx.registration.findMany.mockResolvedValue([]);
   });
 
   it("enqueues confirmed and starting when startAt exists", async () => {
@@ -60,6 +62,7 @@ describe("SubscribeMessageJobs", () => {
       where: {
         registrationId: "r1",
         status: SubscribeMessageJobStatus.pending,
+        kind: { not: SubscribeMessageKind.ActivityCancelled },
       },
       data: { status: SubscribeMessageJobStatus.cancelled },
     });
@@ -71,6 +74,7 @@ describe("SubscribeMessageJobs", () => {
       where: {
         status: SubscribeMessageJobStatus.pending,
         registration: { activityId: "act1" },
+        kind: { not: SubscribeMessageKind.ActivityCancelled },
       },
       data: { status: SubscribeMessageJobStatus.cancelled },
     });
@@ -82,8 +86,57 @@ describe("SubscribeMessageJobs", () => {
       where: {
         status: SubscribeMessageJobStatus.pending,
         registration: { activityId: "act1" },
+        kind: { not: SubscribeMessageKind.ActivityCancelled },
       },
       data: { status: SubscribeMessageJobStatus.cancelled },
     });
+  });
+
+  it("upserts activity_cancelled only for confirmed registrations", async () => {
+    tx.registration.findMany.mockResolvedValue([{ id: "r-confirmed" }]);
+    await jobs.enqueueActivityCancelledForConfirmed(tx as never, {
+      activityId: "act1",
+      now,
+    });
+    expect(tx.registration.findMany).toHaveBeenCalledWith({
+      where: { activityId: "act1", status: RegistrationStatus.confirmed },
+      select: { id: true },
+    });
+    expect(tx.subscribeMessageJob.upsert).toHaveBeenCalledTimes(1);
+    const arg = tx.subscribeMessageJob.upsert.mock.calls[0][0] as {
+      create: { registrationId: string; kind: string; dueAt: Date; status: string };
+      update: { dueAt: Date; status: string; attemptCount: number; lastError: null; sentAt: null };
+    };
+    expect(arg.create).toMatchObject({
+      registrationId: "r-confirmed",
+      kind: SubscribeMessageKind.ActivityCancelled,
+      dueAt: now,
+      status: SubscribeMessageJobStatus.pending,
+    });
+    expect(arg.update).toEqual({
+      dueAt: now,
+      status: SubscribeMessageJobStatus.pending,
+      attemptCount: 0,
+      lastError: null,
+      sentAt: null,
+    });
+  });
+
+  it("does not upsert when nobody is confirmed", async () => {
+    tx.registration.findMany.mockResolvedValue([]);
+    await jobs.enqueueActivityCancelledForConfirmed(tx as never, {
+      activityId: "act1",
+      now,
+    });
+    expect(tx.subscribeMessageJob.upsert).not.toHaveBeenCalled();
+  });
+
+  it("upserts activity_cancelled for an already captured id list", async () => {
+    await jobs.enqueueActivityCancelledForIds(tx as never, {
+      registrationIds: ["r1", "r2"],
+      now,
+    });
+    expect(tx.registration.findMany).not.toHaveBeenCalled();
+    expect(tx.subscribeMessageJob.upsert).toHaveBeenCalledTimes(2);
   });
 });

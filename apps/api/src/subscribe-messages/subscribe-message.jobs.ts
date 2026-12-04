@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { SubscribeMessageKind } from "@activity/shared";
 import {
   Prisma,
+  RegistrationStatus,
   SubscribeMessageJobStatus,
   SubscribeMessageKind as PrismaSubscribeKind,
 } from "@prisma/client";
@@ -48,6 +49,7 @@ export class SubscribeMessageJobs {
       where: {
         registrationId,
         status: SubscribeMessageJobStatus.pending,
+        kind: { not: PrismaSubscribeKind.activity_cancelled },
       },
       data: { status: SubscribeMessageJobStatus.cancelled },
     });
@@ -61,6 +63,7 @@ export class SubscribeMessageJobs {
       where: {
         status: SubscribeMessageJobStatus.pending,
         registration: { activityId },
+        kind: { not: PrismaSubscribeKind.activity_cancelled },
       },
       data: { status: SubscribeMessageJobStatus.cancelled },
     });
@@ -71,9 +74,40 @@ export class SubscribeMessageJobs {
       where: {
         status: SubscribeMessageJobStatus.pending,
         registration: { activityId },
+        kind: { not: PrismaSubscribeKind.activity_cancelled },
       },
       data: { status: SubscribeMessageJobStatus.cancelled },
     });
+  }
+
+  async enqueueActivityCancelledForConfirmed(
+    tx: Prisma.TransactionClient,
+    input: { activityId: string; now: Date },
+  ): Promise<void> {
+    const rows = await tx.registration.findMany({
+      where: {
+        activityId: input.activityId,
+        status: RegistrationStatus.confirmed,
+      },
+      select: { id: true },
+    });
+    await this.enqueueActivityCancelledForIds(tx, {
+      registrationIds: rows.map((row) => row.id),
+      now: input.now,
+    });
+  }
+
+  async enqueueActivityCancelledForIds(
+    tx: Prisma.TransactionClient,
+    input: { registrationIds: string[]; now: Date },
+  ): Promise<void> {
+    for (const registrationId of input.registrationIds) {
+      await this.upsertKind(tx, {
+        registrationId,
+        kind: SubscribeMessageKind.ActivityCancelled,
+        dueAt: input.now,
+      });
+    }
   }
 
   private async upsertKind(
