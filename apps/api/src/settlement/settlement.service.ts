@@ -182,7 +182,6 @@ export class SettlementService {
         title: true,
         endAt: true,
         lifecycle: true,
-        platformFeeBps: true,
       },
       orderBy: { endAt: "asc" },
     });
@@ -220,11 +219,7 @@ export class SettlementService {
         title: activity.title,
         endAt: activity.endAt,
         lifecycle: activity.lifecycle,
-        pendingCents: settlementAmounts(
-          grossCents,
-          refundedCents,
-          activity.platformFeeBps,
-        ).netCents,
+        pendingCents: settlementAmounts(grossCents, refundedCents).netCents,
       });
     }
     return rows;
@@ -322,15 +317,7 @@ export class SettlementService {
           0,
         );
 
-        const { feeCents, netCents } = settlementAmounts(
-          grossCents,
-          refundedCents,
-          activity.platformFeeBps,
-        );
-        const platformFeeBps = Math.min(
-          10000,
-          Math.max(0, activity.platformFeeBps ?? 0),
-        );
+        const { netCents } = settlementAmounts(grossCents, refundedCents);
 
         let ledgerEntryId: string | null = null;
 
@@ -388,8 +375,9 @@ export class SettlementService {
             ownerUserId: activity.ownerUserId,
             grossCents,
             refundedCents,
-            platformFeeBps,
-            feeCents,
+            // ADR-0023：不再抽成，快照字段写 0
+            platformFeeBps: 0,
+            feeCents: 0,
             netCents,
             ledgerEntryId,
           },

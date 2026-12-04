@@ -46,19 +46,23 @@ describe("validateWithdrawAmount", () => {
     );
   });
 
-  it("rejects 1 cent (below WeChat transfer floor of 0.1 yuan)", () => {
+  it("rejects 1 cent", () => {
     expect(validateWithdrawAmount(1)).toBe(WithdrawalErrorCode.AmountTooSmall);
   });
 
-  it("rejects 9 cents (0.09 yuan, still below 0.1 yuan floor)", () => {
+  it("rejects 9 cents", () => {
     expect(validateWithdrawAmount(9)).toBe(WithdrawalErrorCode.AmountTooSmall);
   });
 
-  it("accepts 0.1 yuan (WeChat transfer floor)", () => {
-    expect(validateWithdrawAmount(10)).toBeNull();
+  it("rejects 0.1 yuan (below the 1 yuan minimum, ADR-0023)", () => {
+    expect(validateWithdrawAmount(10)).toBe(WithdrawalErrorCode.AmountTooSmall);
   });
 
-  it("accepts 1 yuan", () => {
+  it("rejects 99 cents", () => {
+    expect(validateWithdrawAmount(99)).toBe(WithdrawalErrorCode.AmountTooSmall);
+  });
+
+  it("accepts 1 yuan (minimum)", () => {
     expect(validateWithdrawAmount(100)).toBeNull();
   });
 

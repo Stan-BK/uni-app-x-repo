@@ -7,7 +7,7 @@ import {
   WithdrawalStatus,
 } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaService } from "../prisma/prisma.service";
 import { FakeWechatTransfer } from "./fake-wechat-transfer";
 import { WithdrawalsService } from "./withdrawals.service";
@@ -103,6 +103,36 @@ describeDb("WithdrawalsService", () => {
       availableDeltaCents: -2000,
       availableAfterCents: 3000,
     });
+  });
+
+  it("debits the withdrawal amount, transfers payout and stores fee (ADR-0023)", async () => {
+    const user = await newUser(20000);
+    const spy = vi.spyOn(transfer, "createBill");
+
+    const item = await service.create(
+      user.id,
+      { amountCents: 10000, requestId: randomUUID() },
+      now,
+    );
+
+    expect(item).toMatchObject({
+      amountCents: 10000,
+      feeCents: 60,
+      payoutCents: 9940,
+    });
+    expect(spy).toHaveBeenCalledWith(
+      expect.objectContaining({ amountCents: 9940 }),
+    );
+    spy.mockRestore();
+
+    const account = await prisma.walletAccount.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    expect(account.availableCents).toBe(10000);
+    const entry = await prisma.ledgerEntry.findFirstOrThrow({
+      where: { refType: "withdrawal", refId: item.id },
+    });
+    expect(entry.availableDeltaCents).toBe(-10000);
   });
 
   it("returns the same item for a repeated requestId without a second debit", async () => {
@@ -849,4 +879,5 @@ describeDb("WithdrawalsService", () => {
       ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
+
 });

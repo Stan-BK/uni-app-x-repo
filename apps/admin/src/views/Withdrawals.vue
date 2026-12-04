@@ -100,6 +100,16 @@ function yuan(cents: number): string {
           <span class="cell-title">{{ yuan(row.amountCents) }}</span>
         </template>
       </el-table-column>
+      <el-table-column label="手续费" width="110">
+        <template #default="{ row }">
+          <span class="text-secondary">{{ yuan(row.feeCents) }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="到账金额" width="120">
+        <template #default="{ row }">
+          <span class="text-secondary">{{ yuan(row.payoutCents) }}</span>
+        </template>
+      </el-table-column>
       <el-table-column label="状态" min-width="150">
         <template #default="{ row }">
           <div class="cell-stack">

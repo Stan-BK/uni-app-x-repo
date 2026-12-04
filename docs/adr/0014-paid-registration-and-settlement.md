@@ -20,7 +20,7 @@ P0-4 与 ADR-0007 已落地免费报名闭环，并对 `feeType=paid` **拒绝�
 
 4. **用户退款与活动关单退款。** 用户主动退款：须报名为本人 `confirmed`、活动未结束、`allowUserCancel === true`、`refundable === true`；全额退款并取消报名。活动取消、运营下架、退回草稿：对该活动全部已支付且未退款的报名全额退款（不论 `refundable`）。**退回草稿**触发 `activity_closed` 退款，但**不在本 ADR 的结算入账范围内**（不写结算单；活动可再发布，净额留待后续真正结算时与后续支付抵消）。取消与下架在退款完成后走结算（净额可为 0）。活动已写出 `ActivitySettlement` 后，任何退款拒绝。
 
-5. **结算入账（后继实现，本 ADR 锁定语义）。** 活动 `endAt` 已到，或生命周期为 `cancelled` / `removed`（且满足规格中的关单与退款完成条件）时，写 `ActivitySettlement`；净额 = 实收 − 已退 − 平台抽成（`platformFeeBps` 快照，四舍五入到分）。`netCents > 0` 时记入发布者（活动所有者）`WalletAccount` 可用余额并写 `LedgerEntry`。待结算预估不写钱包，按未结算活动实时加总。**本阶段不做提现**（无 `Withdrawal`、无商家转账入口）。
+5. **结算入账（后继实现，本 ADR 锁定语义）。** 活动 `endAt` 已到，或生命周期为 `cancelled` / `removed`（且满足规格中的关单与退款完成条件）时，写 `ActivitySettlement`；净额 = 实收 − 已退 − 平台抽成（`platformFeeBps` 快照，四舍五入到分）。**（2026-12-04 修订：平台抽成已由 [ADR-0023](./0023-withdrawal-fee-and-settlement-fee-removal.md) 取消，净额 = 实收 − 已退；平台收入改在提现时按千分之六收取。）**`netCents > 0` 时记入发布者（活动所有者）`WalletAccount` 可用余额并写 `LedgerEntry`。待结算预估不写钱包，按未结算活动实时加总。**本阶段不做提现**（无 `Withdrawal`、无商家转账入口）。
 
 6. **替换 ADR-0007 决策 1 中「`feeType=paid` 拒绝报名」。** 自本 ADR Accepted 起，收费活动可提交报名并走支付链路；ADR-0007 其余决策对**免费**报名仍有效。**占名额**口径改为：`confirmed` 与 `pending_payment` 均计入有效占名额数；`cancelled` 不计。公开 `displayStatus=full` 与并发行锁 + `@@unique([userId, activityId])` 语义延续 ADR-0007，扩展至待支付态。
 

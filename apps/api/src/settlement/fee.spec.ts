@@ -1,24 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { settlementAmounts } from "./fee";
 
-describe("settlementAmounts", () => {
-  it("rounds half up to cents", () => {
-    expect(settlementAmounts(1001, 0, 150)).toEqual({
+describe("settlementAmounts (ADR-0023: no platform fee)", () => {
+  it("net equals collected amount", () => {
+    expect(settlementAmounts(1001, 0)).toEqual({
       collectedCents: 1001,
-      feeCents: 15,
-      netCents: 986,
+      feeCents: 0,
+      netCents: 1001,
     });
   });
 
-  it("treats null and negative bps as 0", () => {
-    expect(settlementAmounts(500, 100, null).feeCents).toBe(0);
-    expect(settlementAmounts(500, 0, -1).netCents).toBe(500);
+  it("subtracts successful refunds only", () => {
+    expect(settlementAmounts(2000, 500)).toEqual({
+      collectedCents: 1500,
+      feeCents: 0,
+      netCents: 1500,
+    });
   });
 
-  it("caps bps at 10000 and never returns a negative net", () => {
-    expect(settlementAmounts(200, 50, 20000)).toEqual({
-      collectedCents: 150,
-      feeCents: 150,
+  it("returns zero net when everything was refunded", () => {
+    expect(settlementAmounts(500, 500)).toEqual({
+      collectedCents: 0,
+      feeCents: 0,
       netCents: 0,
     });
   });

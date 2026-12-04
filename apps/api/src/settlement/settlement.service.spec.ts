@@ -202,7 +202,7 @@ describeDb("SettlementService", () => {
     return { registration, order };
   }
 
-  it("settles ended paid activity with fee and wallet credit", async () => {
+  it("settles ended paid activity with full net credit (ADR-0023: no platform fee)", async () => {
     const owner = await createOwner();
     const guest1 = await createParticipant();
     const guest2 = await createParticipant();
@@ -221,9 +221,9 @@ describeDb("SettlementService", () => {
     expect(settlement).toMatchObject({
       grossCents: 1000,
       refundedCents: 0,
-      feeCents: 100,
-      netCents: 900,
-      platformFeeBps: 1000,
+      feeCents: 0,
+      netCents: 1000,
+      platformFeeBps: 0,
       ownerUserId: owner.id,
     });
     expect(settlement!.ledgerEntryId).toBeTruthy();
@@ -231,15 +231,15 @@ describeDb("SettlementService", () => {
     const wallet = await prisma.walletAccount.findUnique({
       where: { userId: owner.id },
     });
-    expect(wallet?.availableCents).toBe(900);
+    expect(wallet?.availableCents).toBe(1000);
 
     const ledger = await prisma.ledgerEntry.findFirst({
       where: { accountId: wallet!.id },
     });
     expect(ledger).toMatchObject({
       type: LedgerEntryType.settlement_credit,
-      availableDeltaCents: 900,
-      availableAfterCents: 900,
+      availableDeltaCents: 1000,
+      availableAfterCents: 1000,
       idempotencyKey: `settlement:${activity.id}`,
       refType: "activity",
       refId: activity.id,
@@ -255,7 +255,7 @@ describeDb("SettlementService", () => {
     expect(
       (await prisma.walletAccount.findUnique({ where: { userId: owner.id } }))
         ?.availableCents,
-    ).toBe(900);
+    ).toBe(1000);
   });
 
   it("writes zero-net settlement without wallet when all paid amounts refunded", async () => {
@@ -291,11 +291,11 @@ describeDb("SettlementService", () => {
     ).toBeNull();
   });
 
-  it("treats null platformFeeBps as zero fee", async () => {
+  it("ignores legacy platformFeeBps and credits full net", async () => {
     const owner = await createOwner();
     const guest = await createParticipant();
     const activity = await createPaidActivity(owner.id, {
-      platformFeeBps: null,
+      platformFeeBps: 1000,
     });
     await createPaidOrder(activity.id, guest.id, 800);
 
@@ -454,7 +454,7 @@ describeDb("SettlementService", () => {
       expect(wallet.availableCents).toBe(1234);
     });
 
-    it("sums pendingCents from unsettled paid activities using current platformFeeBps", async () => {
+    it("sums pendingCents from unsettled paid activities as collected minus refunds (no platform fee)", async () => {
       const owner = await createOwner();
       const guest1 = await createParticipant();
       const guest2 = await createParticipant();
@@ -465,7 +465,7 @@ describeDb("SettlementService", () => {
       await createPaidOrder(activity.id, guest2.id, 600);
 
       const wallet = await settlementService.getWallet(owner.id);
-      expect(wallet.pendingCents).toBe(900);
+      expect(wallet.pendingCents).toBe(1000);
     });
 
     it("excludes activities that already have a settlement from pendingCents", async () => {
@@ -485,8 +485,8 @@ describeDb("SettlementService", () => {
       await createPaidOrder(unsettled.id, guest2.id, 200);
 
       const wallet = await settlementService.getWallet(owner.id);
-      expect(wallet.availableCents).toBe(900);
-      expect(wallet.pendingCents).toBe(180);
+      expect(wallet.availableCents).toBe(1000);
+      expect(wallet.pendingCents).toBe(200);
     });
 
     it("excludes closing activities from pendingCents and pending list", async () => {
@@ -504,7 +504,7 @@ describeDb("SettlementService", () => {
 
       const wallet = await settlementService.getWallet(owner.id);
       const pending = await settlementService.listPending(owner.id, {});
-      expect(wallet.pendingCents).toBe(180);
+      expect(wallet.pendingCents).toBe(200);
       expect(pending.items.map((i) => i.activityId)).toEqual([published.id]);
     });
 
@@ -575,7 +575,7 @@ describeDb("SettlementService", () => {
       expect(result.total).toBe(1);
       expect(result.items[0]).toMatchObject({
         type: LedgerEntryType.settlement_credit,
-        availableDeltaCents: 900,
+        availableDeltaCents: 1000,
         activityId: activity.id,
         title: "周末徒步",
       });
@@ -677,8 +677,8 @@ describeDb("SettlementService", () => {
         wallet.pendingCents,
       );
       expect(pending.items[0].title).toBe("先结束");
-      expect(pending.items[0].pendingCents).toBe(360);
-      expect(pending.items[1].pendingCents).toBe(540);
+      expect(pending.items[0].pendingCents).toBe(400);
+      expect(pending.items[1].pendingCents).toBe(600);
     });
 
     it("excludes settled activities from pending list", async () => {
@@ -697,7 +697,7 @@ describeDb("SettlementService", () => {
 
       const pending = await settlementService.listPending(owner.id, {});
       expect(pending.items.map((i) => i.activityId)).toEqual([unsettled.id]);
-      expect(pending.items[0].pendingCents).toBe(180);
+      expect(pending.items[0].pendingCents).toBe(200);
     });
   });
 

@@ -11,6 +11,8 @@ import {
 import { ConfigService } from "@nestjs/config";
 import {
   WithdrawalErrorCode,
+  withdrawFeeCents,
+  withdrawPayoutCents,
   type WithdrawalItem,
   type WithdrawalStatusValue,
 } from "@activity/shared";
@@ -95,6 +97,10 @@ export class WithdrawalsService {
       throw new BadRequestException(WithdrawalErrorCode.NeedWechatLogin);
     }
 
+    // ADR-0023：手续费从提现金额中扣除；余额扣 amount，微信转账 payout
+    const feeCents = withdrawFeeCents(input.amountCents);
+    const payoutCents = withdrawPayoutCents(input.amountCents);
+
     const id = newCuid();
     const outBillNo = newOutBillNo();
     try {
@@ -112,6 +118,8 @@ export class WithdrawalsService {
             requestId: input.requestId,
             outBillNo,
             amountCents: input.amountCents,
+            feeCents,
+            payoutCents,
             status: WithdrawalStatus.creating,
             createdAt: now,
           },
@@ -162,7 +170,8 @@ export class WithdrawalsService {
       const created = await this.transferPort.createBill({
         outBillNo: row.outBillNo,
         openid,
-        amountCents: row.amountCents,
+        // 到账金额：手续费已在发起时扣除
+        amountCents: row.payoutCents,
         remark: "活动收入提现",
       });
       await this.applyWechatState(
@@ -448,6 +457,8 @@ export class WithdrawalsService {
     return {
       id: row.id,
       amountCents: row.amountCents,
+      feeCents: row.feeCents,
+      payoutCents: row.payoutCents,
       status: row.status as WithdrawalStatusValue,
       failReason: row.failReason,
       createdAt: row.createdAt.toISOString(),

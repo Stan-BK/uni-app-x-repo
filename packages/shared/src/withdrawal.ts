@@ -15,10 +15,30 @@ export const WITHDRAWAL_STATUS_LABEL: Record<WithdrawalStatusValue, string> = {
   failed: "已退回",
 };
 
-/** 单笔提现下限：0.1 元（10 分）。微信商家转账单笔最低额度，低于此值会返回「超过单笔转账上下限」（ADR-0020 决策 3 修订） */
-export const WITHDRAW_MIN_CENTS = 10;
+/** 单笔提现下限：1 元（100 分）。ADR-0023 决策 4 */
+export const WITHDRAW_MIN_CENTS = 100;
 /** 单笔提现上限：1999.99 元（分）。低于 2000 元，微信不要求收款人实名（ADR-0020 决策 3） */
 export const WITHDRAW_MAX_CENTS = 199999;
+
+/** 提现手续费千分比（ADR-0023 决策 3） */
+export const WITHDRAW_FEE_PERMILLE = 6;
+/** 单笔最低手续费：0.1 元（10 分） */
+export const WITHDRAW_FEE_MIN_CENTS = 10;
+
+/**
+ * 提现手续费（分）：max(最低手续费, round(金额 × 6‰))，四舍五入半数向上。
+ * 整数运算：floor((x + 500) / 1000) 等价于 round(x / 1000)，避免浮点误差。
+ * 仅对已通过金额校验的整数分调用。
+ */
+export function withdrawFeeCents(amountCents: number): number {
+  const byRate = Math.floor((amountCents * WITHDRAW_FEE_PERMILLE + 500) / 1000);
+  return Math.max(WITHDRAW_FEE_MIN_CENTS, byRate);
+}
+
+/** 到账金额（分）= 提现金额 − 手续费；即微信商家转账金额 */
+export function withdrawPayoutCents(amountCents: number): number {
+  return amountCents - withdrawFeeCents(amountCents);
+}
 
 export const WithdrawalErrorCode = {
   AmountTooSmall: "WITHDRAW_AMOUNT_TOO_SMALL",
@@ -41,7 +61,12 @@ export type WithdrawalPackage = {
 
 export type WithdrawalItem = {
   id: string;
+  /** 提现金额（余额扣减额） */
   amountCents: number;
+  /** 手续费（分）；迁移前的历史单为 0 */
+  feeCents: number;
+  /** 到账金额（分）= amountCents − feeCents，即微信转账金额 */
+  payoutCents: number;
   status: WithdrawalStatusValue;
   failReason: string | null;
   createdAt: string;
@@ -57,6 +82,8 @@ export type AdminWithdrawalRow = {
   /** 提现人昵称，未设置时为 null */
   nickname: string | null;
   amountCents: number;
+  feeCents: number;
+  payoutCents: number;
   status: WithdrawalStatusValue;
   failReason: string | null;
   outBillNo: string;

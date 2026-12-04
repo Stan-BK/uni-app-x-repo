@@ -28,11 +28,21 @@
           @input="onAmountInput"
         />
       </view>
+      <text v-if="preview" class="preview">
+        手续费 ¥{{ formatYuan(preview.feeCents) }}，预计到账 ¥{{ formatYuan(preview.payoutCents) }}
+      </text>
       <text class="hint">
-        提现到微信零钱，单笔 10 ～ 1999.99 元，发起后需在微信确认收款页确认。
+        提现手续费为提现金额的 6‰，最低 0.1 元；
+      </text>
+      <text class="hint">
+        到账金额 = 提现金额 − 手续费；
+      </text>
+      <text class="hint">
+        单笔提现 1 ～ 1999.99 元；
       </text>
       <button
         class="ed-btn"
+        style="margin-top: 4rpx;"
         hover-class="none"
         :disabled="submitting"
         @click="submit"
@@ -59,6 +69,9 @@
           </text>
         </view>
         <text class="row-meta">{{ formatTime(item.createdAt) }}</text>
+        <text v-if="item.feeCents > 0" class="row-meta">
+          手续费 ¥{{ formatYuan(item.feeCents) }} · 到账 ¥{{ formatYuan(item.payoutCents) }}
+        </text>
         <text v-if="item.failReason" class="row-meta reason">
           退回原因：{{ item.failReason }}
         </text>
@@ -81,8 +94,11 @@ import { computed, ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import {
   WITHDRAW_MAX_CENTS,
+  WITHDRAW_MIN_CENTS,
   WITHDRAWAL_STATUS_LABEL,
   WithdrawalStatusCode,
+  withdrawFeeCents,
+  withdrawPayoutCents,
   type WithdrawalItem,
 } from "@activity/shared";
 import { getWallet } from "@/api/wallet";
@@ -131,9 +147,18 @@ const availableDisplay = computed(() =>
 const withdrawingDisplay = computed(() =>
   walletLoaded.value ? formatYuan(withdrawingCents.value) : "--",
 );
-const placeholder = computed(() => {
-  const maxYuan = formatYuan(Math.min(availableCents.value, WITHDRAW_MAX_CENTS));
-  return `最高 ${maxYuan} 元`;
+const placeholder = "请输入提现金额";
+
+/** 输入金额合法（1 ～ 1999.99 元）时的手续费与到账预览；服务端为准 */
+const preview = computed(() => {
+  const cents = parseYuanToCents(amountInput.value);
+  if (cents === null || cents < WITHDRAW_MIN_CENTS || cents > WITHDRAW_MAX_CENTS) {
+    return null;
+  }
+  return {
+    feeCents: withdrawFeeCents(cents),
+    payoutCents: withdrawPayoutCents(cents),
+  };
 });
 
 function statusLabel(status: string): string {
@@ -366,9 +391,17 @@ onShow(() => {
   color: $ed-color-text-secondary;
 }
 
+.preview {
+  display: block;
+  padding: 0 0 8rpx;
+  font-size: 24rpx;
+  color: $ed-color-brand-strong;
+}
+
 .hint {
   display: block;
-  padding: 4rpx 0 24rpx;
+  padding: 4rpx 0 0rpx;
+  margin-bottom: 4rpx;
   font-size: 22rpx;
   color: $ed-color-text-secondary;
   line-height: 1.5;

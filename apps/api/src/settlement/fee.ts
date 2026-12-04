@@ -1,15 +1,12 @@
-export function settlementAmounts(
-  grossCents: number,
-  refundedCents: number,
-  platformFeeBps: number | null,
-) {
+/**
+ * 活动结算金额（ADR-0023）：平台不再按活动抽成。
+ * 净额 = 实收 − 已退。feeCents 保留结算单字段语义，恒为 0。
+ */
+export function settlementAmounts(grossCents: number, refundedCents: number) {
   const collectedCents = grossCents - refundedCents;
-  const bps = Math.min(10000, Math.max(0, platformFeeBps ?? 0));
-  const rawFee = Math.round((collectedCents * bps) / 10000);
-  const feeCents = Math.min(collectedCents, Math.max(0, rawFee));
   return {
     collectedCents,
-    feeCents,
-    netCents: collectedCents - feeCents,
+    feeCents: 0,
+    netCents: collectedCents,
   };
 }

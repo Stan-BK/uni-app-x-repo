@@ -90,7 +90,12 @@ model Withdrawal {
   outBillNo      String           @unique
   /// 微信转账单号，受理后才有
   transferBillNo String?          @unique
+  /// 提现金额（余额扣减额）
   amountCents    Int
+  /// 手续费（分）：发起时按千分之六计算，最低 10 分（ADR-0023）；迁移前的单据为 0
+  feeCents       Int              @default(0)
+  /// 到账金额（分）= amountCents − feeCents，即微信商家转账金额
+  payoutCents    Int              @default(0)
   status         WithdrawalStatus
   /// 拉起「确认收款」页所需的 package_info，仅 WAIT_USER_CONFIRM 时有效
   packageInfo    String?

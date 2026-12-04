@@ -33,6 +33,8 @@ export class AdminWithdrawalsService {
         userId: row.userId,
         nickname: row.user.nickname,
         amountCents: row.amountCents,
+        feeCents: row.feeCents,
+        payoutCents: row.payoutCents,
         status: row.status as WithdrawalStatusValue,
         failReason: row.failReason,
         outBillNo: row.outBillNo,
