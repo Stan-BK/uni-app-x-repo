@@ -196,7 +196,7 @@
 **计划：** [动态基座](./superpowers/plans/2026-11-03-community-feed-posts.md)、[互动与通知](./superpowers/plans/2026-11-03-community-feed-engagement.md)
 
 - [x] Tab 社区 Feed（最新 / 时间衰减热门）+ FAB 发布 + 编辑页
-- [x] 动态三区面板；文字≤200 + 图≤3；`#` 关联 0～3 可发现活动；作者/Admin 软删
+- [x] 动态三区面板；文字≤200 + 图≤3；`#` 关联 0～3 个可关联活动（含已结束，见 ADR-0016 决策 5）；作者/Admin 软删
 - [x] 微信分享（无站内转发）
 - [x] 点赞（动态/评论）、两级评论（文≤100 + 图≤1）
 - [x] 「我的动态」入口
@@ -230,7 +230,7 @@
 
 **ADR：** 无（不涉及跨模块选型）  
 **设计：** [docs/superpowers/specs/2026-12-04-activity-place-map-design.md](./superpowers/specs/2026-12-04-activity-place-map-design.md)  
-**计划：** 待 writing-plans 产出
+**计划：** [docs/superpowers/plans/2026-12-04-activity-place-map.md](./superpowers/plans/2026-12-04-activity-place-map.md)
 
 - [x] `adapters/map.ts`：有坐标时 `uni.openLocation`，无坐标或失败时降级复制地址
 - [x] 活动详情页地点可点击，无地点时不可点击（微信开发者工具与 H5 手测已于 2026-12-04 验证通过）
