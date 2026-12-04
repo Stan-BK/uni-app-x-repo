@@ -37,6 +37,11 @@ describe("AdminActivitiesService", () => {
   };
 
   const auditCreate = vi.fn();
+  // 独立的事务客户端：断言 enqueue 收到的是 tx 而不是外层 prisma。
+  const tx = {
+    activity: prisma.activity,
+    auditLog: { create: auditCreate },
+  };
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -44,12 +49,7 @@ describe("AdminActivitiesService", () => {
     cancelHook.closeActivity.mockResolvedValue(undefined);
     prisma.registration.findMany.mockResolvedValue([{ id: "reg-1" }]);
     subscribeMessageJobs.enqueueActivityCancelledForIds.mockResolvedValue(undefined);
-    prisma.$transaction.mockImplementation(async (fn) =>
-      fn({
-        activity: prisma.activity,
-        auditLog: { create: auditCreate },
-      }),
-    );
+    prisma.$transaction.mockImplementation(async (fn) => fn(tx));
     const moduleRef = await Test.createTestingModule({
       providers: [
         AdminActivitiesService,
@@ -104,12 +104,15 @@ describe("AdminActivitiesService", () => {
       select: { id: true },
     });
     expect(subscribeMessageJobs.enqueueActivityCancelledForIds).toHaveBeenCalledWith(
-      expect.anything(),
+      tx,
       expect.objectContaining({
         activityId: "act-1",
         registrationIds: ["reg-1"],
       }),
     );
+    expect(
+      subscribeMessageJobs.enqueueActivityCancelledForIds.mock.calls[0][0],
+    ).toBe(tx);
     expect(prisma.registration.findMany.mock.invocationCallOrder[0]).toBeLessThan(
       cancelHook.closeActivity.mock.invocationCallOrder[0],
     );
@@ -161,7 +164,7 @@ describe("AdminActivitiesService", () => {
       select: { id: true },
     });
     expect(subscribeMessageJobs.enqueueActivityCancelledForIds).toHaveBeenCalledWith(
-      expect.anything(),
+      tx,
       expect.objectContaining({
         activityId: "act-1",
         registrationIds: ["reg-a", "reg-b"],
@@ -220,6 +223,7 @@ describe("AdminActivitiesService", () => {
       service.remove("act-1", "admin-1", { reason: "违规" }),
     ).rejects.toBeInstanceOf(ConflictException);
 
+    expect(cancelHook.closeActivity).toHaveBeenCalledWith("act-1");
     expect(auditCreate).not.toHaveBeenCalled();
     expect(prisma.activity.findUniqueOrThrow).not.toHaveBeenCalled();
     expect(subscribeMessageJobs.enqueueActivityCancelledForIds).not.toHaveBeenCalled();
@@ -239,21 +243,6 @@ describe("AdminActivitiesService", () => {
     ).rejects.toBeInstanceOf(ConflictException);
 
     expect(prisma.$transaction).not.toHaveBeenCalled();
-    expect(subscribeMessageJobs.enqueueActivityCancelledForIds).not.toHaveBeenCalled();
-  });
-
-  it("does not enqueue activity_cancelled when remove loses the race", async () => {
-    prisma.activity.findUnique.mockResolvedValue({
-      id: "act-1",
-      lifecycle: ActivityLifecycle.published,
-    });
-    prisma.activity.updateMany.mockResolvedValue({ count: 0 });
-
-    await expect(
-      service.remove("act-1", "admin-1", { reason: "违规" }),
-    ).rejects.toBeInstanceOf(ConflictException);
-
-    expect(cancelHook.closeActivity).toHaveBeenCalledWith("act-1");
     expect(subscribeMessageJobs.enqueueActivityCancelledForIds).not.toHaveBeenCalled();
   });
 

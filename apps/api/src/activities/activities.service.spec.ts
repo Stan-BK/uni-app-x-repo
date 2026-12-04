@@ -38,10 +38,13 @@ describe("ActivitiesService", () => {
     enqueueActivityCancelledForConfirmed: vi.fn(),
   };
 
+  // 独立于外层 prisma 的事务客户端：断言 enqueue 收到的是 tx 而不是 this.prisma。
+  const tx = { activity: prisma.activity };
+
   beforeEach(async () => {
     vi.clearAllMocks();
     prisma.$transaction.mockImplementation(
-      async (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma),
+      async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx),
     );
     subscribeMessageJobs.enqueueActivityCancelledForConfirmed.mockResolvedValue(
       undefined,
@@ -348,17 +351,17 @@ describe("ActivitiesService", () => {
     expect(prisma.activity.update).not.toHaveBeenCalled();
   });
 
-  /** 成功路径：只入队一次，且与条件更新同一事务（tx 即 prisma mock） */
+  /** 成功路径：只入队一次，且第 1 个参数必须是事务内的 tx（而非外层 prisma） */
   function expectEnqueuedOnceInTransaction() {
     expect(
       subscribeMessageJobs.enqueueActivityCancelledForConfirmed,
     ).toHaveBeenCalledTimes(1);
     expect(
       subscribeMessageJobs.enqueueActivityCancelledForConfirmed,
-    ).toHaveBeenCalledWith(
-      prisma,
-      expect.objectContaining({ activityId: "act-1" }),
-    );
+    ).toHaveBeenCalledWith(tx, expect.objectContaining({ activityId: "act-1" }));
+    expect(
+      subscribeMessageJobs.enqueueActivityCancelledForConfirmed.mock.calls[0][0],
+    ).toBe(tx);
   }
 
   function expectNotEnqueued() {

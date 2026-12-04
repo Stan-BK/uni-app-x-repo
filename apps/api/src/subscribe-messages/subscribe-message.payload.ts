@@ -2,7 +2,7 @@ import { SubscribeMessageKind } from "@activity/shared";
 
 export type SubscribeKind = (typeof SubscribeMessageKind)[keyof typeof SubscribeMessageKind];
 
-/** 两个模板各自的关键词名。换模板或在微信后台改字段名时须同步修改，并核对字段类型。 */
+/** 三个模板各自的关键词名。换模板或在微信后台改字段名时须同步修改，并核对字段类型。 */
 export const SUBSCRIBE_TEMPLATE_KEYWORDS = {
   [SubscribeMessageKind.RegistrationConfirmed]: {
     title: "thing2",

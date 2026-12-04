@@ -70,7 +70,11 @@
 
 快照只查 `Registration.status = confirmed`。待支付、已取消都不写入。
 
-写入使用与现有报名成功相同的 upsert：`dueAt = now`，`status = pending`，`attemptCount = 0`，清空 `lastError` 与 `sentAt`。因此上一次关单已经 `sent`、`skipped` 或 `cancelled` 的同一报名，在下一次关单快照会重新变为待发。扫描退款的重试不得调用这次 upsert。
+写入语义与现有报名成功的 upsert 相同：`dueAt = now`，`status = pending`，`attemptCount = 0`，清空 `lastError` 与 `sentAt`。因此上一次关单已经 `sent`、`skipped` 或 `cancelled` 的同一报名，在下一次关单快照会重新变为待发。扫描退款的重试不得调用这次快照写入。
+
+**批量写入。** 为避免关单事务内 O(N) 串行 upsert 超过 Prisma 交互式事务默认 5s，快照在同一 tx 内用两条批量语句完成：`createMany`（`skipDuplicates`，新建 `pending`）+ `updateMany`（对名单内已存在的任务重置为上述字段）。
+
+**收回名单外的陈旧 pending。** 写快照前，同一 tx 内先把该活动下 `status = pending`、`kind = activity_cancelled` 且 `registrationId` 不在本次名单内的任务改为 `cancelled`（名单为空时收回全部 pending）。否则在 60s 扫描间隔内「退回草稿 → 重新发布 → 仅部分人重新报名 → 再次关单」时，扫描器从未见过 `published`，名单外报名的旧 `pending` 会在第二次落终态后被发出。该收回不属于 `cancelPending*` 系列，后者仍排除 `activity_cancelled`。
 
 `cancelPendingForRegistration`、`cancelPendingForActivity`、`cancelPendingForActivityId` 继续作废 `registration_confirmed` 与 `activity_starting` 的 `pending` 任务，条件中排除 `kind = activity_cancelled`。
 
@@ -82,7 +86,13 @@
 
 ### 4.2 运营下架、草稿直接取消
 
-先记下当时的 `confirmed` 报名 id。操作成功并且活动已经是 `removed` 或 `cancelled` 之后再 upsert。操作失败（含下架因退款未完成而 409）不写。
+先记下收件人 id。操作成功并且活动已经是 `removed` 或 `cancelled` 之后再写入。操作失败（含下架因退款未完成而 409）不写。
+
+运营下架的补充规则：
+
+- **已结束活动不通知。** `ended` 是读时计算态（`published` 且 `endAt` 不为空且 `now >= endAt`，库里不写 `ended`），运营仍可下架。已过 `endAt` 的活动照常下架并写审计，但不采集收件人、不写任务，避免通知已经参加完的用户。「是否已结束」与发布者侧共用 `activities/activity-ended.ts`。
+- **重试纳入首轮已退款成功的报名。** 下架是同步关单，收费活动首次下架时可能部分报名退款成功（变 `cancelled`，写 `Refund(reason = activity_closed, status = succeeded)`）、部分失败而 409，活动仍为 `published`；运营重试成功后，只查 `confirmed` 会漏掉前者。因此收件人为 `confirmed`，或「`cancelled` 且其支付单有 `activity_closed` 且 `succeeded` 的退款，且退款 `createdAt >= activity.publishedAt`」（`publishedAt` 为空时不加时间条件）。`publishedAt` 下限用于排除上一个「退回草稿 → 重新发布」周期里已退款、未重报的旧报名。
+- **已知取舍。** 下架不进 `closing`，采集收件人与落 `removed` 之间存在毫秒级残余窗口，窗口内新报名或退报会有误差，这是 ADR-0019 决策 9 下的已知取舍，不另加锁。
 
 ADR-0019 规定运营下架仍是同步关单，本规格不改变这条。
 
@@ -135,6 +145,9 @@ API 单测覆盖：
 - 同一 `openId` 本轮已发起过发送时，取消通知留到下一轮。
 - 无 openId、模板 ID 为空、43101、40037、47003 记 `skipped`；43108 保持 `pending` 并计次。
 - 运营下架失败不写任务；成功后写入。草稿直接取消成功后写入。
+- 快照批量写入（`createMany` + `updateMany`），不逐条 upsert；写快照时收回名单外的陈旧 `pending`（含名单为空）；`enqueue` 必须收到事务内的 tx。
+- 运营下架已过 `endAt` 的活动：下架与审计照常，不采集、不入队；未结束则入队。
+- 运营下架重试：收件人 `where` 为 `confirmed` 或「`cancelled` 且有 `activity_closed` 退款成功（`createdAt >= publishedAt`）」，首轮已退款的报名进入名单。
 
 小程序单测覆盖：配置了第三个模板 ID 时，`tmplIds` 为三个且取消模板在最后；未配置时仍为原来的两个。
 
