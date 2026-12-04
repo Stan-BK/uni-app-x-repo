@@ -84,7 +84,10 @@ describe("AdminActivitiesService", () => {
     });
     expect(subscribeMessageJobs.enqueueActivityCancelledForIds).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ registrationIds: ["reg-1"] }),
+      expect.objectContaining({
+        activityId: "act-1",
+        registrationIds: ["reg-1"],
+      }),
     );
     expect(prisma.registration.findMany.mock.invocationCallOrder[0]).toBeLessThan(
       cancelHook.closeActivity.mock.invocationCallOrder[0],

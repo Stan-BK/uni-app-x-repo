@@ -7,6 +7,7 @@ describe("SubscribeMessageJobs", () => {
   const tx = {
     subscribeMessageJob: {
       upsert: vi.fn(),
+      createMany: vi.fn(),
       updateMany: vi.fn(),
     },
     registration: { findMany: vi.fn() },
@@ -22,6 +23,7 @@ describe("SubscribeMessageJobs", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     tx.subscribeMessageJob.upsert.mockResolvedValue({});
+    tx.subscribeMessageJob.createMany.mockResolvedValue({ count: 0 });
     tx.subscribeMessageJob.updateMany.mockResolvedValue({ count: 1 });
     prismaMock.subscribeMessageJob.updateMany.mockResolvedValue({ count: 1 });
     tx.registration.findMany.mockResolvedValue([]);
@@ -92,7 +94,7 @@ describe("SubscribeMessageJobs", () => {
     });
   });
 
-  it("upserts activity_cancelled only for confirmed registrations", async () => {
+  it("batch-writes activity_cancelled only for confirmed registrations", async () => {
     tx.registration.findMany.mockResolvedValue([{ id: "r-confirmed" }]);
     await jobs.enqueueActivityCancelledForConfirmed(tx as never, {
       activityId: "act1",
@@ -102,41 +104,92 @@ describe("SubscribeMessageJobs", () => {
       where: { activityId: "act1", status: RegistrationStatus.confirmed },
       select: { id: true },
     });
-    expect(tx.subscribeMessageJob.upsert).toHaveBeenCalledTimes(1);
-    const arg = tx.subscribeMessageJob.upsert.mock.calls[0][0] as {
-      create: { registrationId: string; kind: string; dueAt: Date; status: string };
-      update: { dueAt: Date; status: string; attemptCount: number; lastError: null; sentAt: null };
-    };
-    expect(arg.create).toMatchObject({
-      registrationId: "r-confirmed",
-      kind: SubscribeMessageKind.ActivityCancelled,
-      dueAt: now,
-      status: SubscribeMessageJobStatus.pending,
+    expect(tx.subscribeMessageJob.upsert).not.toHaveBeenCalled();
+    expect(tx.subscribeMessageJob.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          registrationId: "r-confirmed",
+          kind: SubscribeMessageKind.ActivityCancelled,
+          dueAt: now,
+          status: SubscribeMessageJobStatus.pending,
+        },
+      ],
+      skipDuplicates: true,
     });
-    expect(arg.update).toEqual({
-      dueAt: now,
-      status: SubscribeMessageJobStatus.pending,
-      attemptCount: 0,
-      lastError: null,
-      sentAt: null,
+    expect(tx.subscribeMessageJob.updateMany).toHaveBeenCalledWith({
+      where: {
+        registrationId: { in: ["r-confirmed"] },
+        kind: SubscribeMessageKind.ActivityCancelled,
+      },
+      data: {
+        dueAt: now,
+        status: SubscribeMessageJobStatus.pending,
+        attemptCount: 0,
+        lastError: null,
+        sentAt: null,
+      },
     });
   });
 
-  it("does not upsert when nobody is confirmed", async () => {
+  it("writes nothing but still reclaims stale pending when nobody is confirmed", async () => {
     tx.registration.findMany.mockResolvedValue([]);
     await jobs.enqueueActivityCancelledForConfirmed(tx as never, {
       activityId: "act1",
       now,
     });
+    expect(tx.subscribeMessageJob.createMany).not.toHaveBeenCalled();
     expect(tx.subscribeMessageJob.upsert).not.toHaveBeenCalled();
+    expect(tx.subscribeMessageJob.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.subscribeMessageJob.updateMany).toHaveBeenCalledWith({
+      where: {
+        status: SubscribeMessageJobStatus.pending,
+        kind: SubscribeMessageKind.ActivityCancelled,
+        registration: { activityId: "act1" },
+        registrationId: { notIn: [] },
+      },
+      data: { status: SubscribeMessageJobStatus.cancelled },
+    });
   });
 
-  it("upserts activity_cancelled for an already captured id list", async () => {
+  it("batch-writes an already captured id list in one createMany + updateMany", async () => {
     await jobs.enqueueActivityCancelledForIds(tx as never, {
+      activityId: "act1",
       registrationIds: ["r1", "r2"],
       now,
     });
     expect(tx.registration.findMany).not.toHaveBeenCalled();
-    expect(tx.subscribeMessageJob.upsert).toHaveBeenCalledTimes(2);
+    expect(tx.subscribeMessageJob.upsert).not.toHaveBeenCalled();
+    expect(tx.subscribeMessageJob.createMany).toHaveBeenCalledTimes(1);
+    expect(
+      (
+        tx.subscribeMessageJob.createMany.mock.calls[0][0] as {
+          data: { registrationId: string }[];
+        }
+      ).data.map((row) => row.registrationId),
+    ).toEqual(["r1", "r2"]);
+    // 收回名单外陈旧 pending（1 次）+ 重置名单内任务（1 次）
+    expect(tx.subscribeMessageJob.updateMany).toHaveBeenCalledTimes(2);
+  });
+
+  it("reclaims stale pending activity_cancelled jobs outside the id list before writing", async () => {
+    await jobs.enqueueActivityCancelledForIds(tx as never, {
+      activityId: "act1",
+      registrationIds: ["r1"],
+      now,
+    });
+    expect(tx.subscribeMessageJob.updateMany).toHaveBeenNthCalledWith(1, {
+      where: {
+        status: SubscribeMessageJobStatus.pending,
+        kind: SubscribeMessageKind.ActivityCancelled,
+        registration: { activityId: "act1" },
+        registrationId: { notIn: ["r1"] },
+      },
+      data: { status: SubscribeMessageJobStatus.cancelled },
+    });
+    expect(
+      tx.subscribeMessageJob.updateMany.mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      tx.subscribeMessageJob.createMany.mock.invocationCallOrder[0],
+    );
   });
 });

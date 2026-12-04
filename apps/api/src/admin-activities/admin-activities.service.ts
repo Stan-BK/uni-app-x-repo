@@ -92,6 +92,7 @@ export class AdminActivitiesService {
         throw new ConflictException("Only published activities can be removed");
       }
       await this.subscribeMessageJobs.enqueueActivityCancelledForIds(tx, {
+        activityId: id,
         registrationIds: confirmed.map((row) => row.id),
         now: new Date(),
       });
