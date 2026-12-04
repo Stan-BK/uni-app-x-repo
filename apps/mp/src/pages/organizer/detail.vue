@@ -105,15 +105,6 @@
         </view>
         <text v-else class="people-empty">暂无报名，点此查看名单</text>
       </view>
-
-      <button
-        v-if="showCheckIn"
-        class="ed-btn-secondary check-in-entry"
-        hover-class="none"
-        @click="goCheckIn"
-      >
-        签到管理
-      </button>
     </view>
 
     <view v-if="showActionBar" class="action-bar">
@@ -141,6 +132,13 @@
           <button
             class="ed-btn-secondary action-btn"
             hover-class="none"
+            @click="goCheckIn"
+          >
+            签到管理
+          </button>
+          <button
+            class="ed-btn-secondary action-btn"
+            hover-class="none"
             :disabled="acting"
             @click="onUnpublish"
           >
@@ -155,6 +153,14 @@
             下架
           </button>
         </template>
+        <button
+          v-else-if="showCheckIn"
+          class="ed-btn-secondary action-btn"
+          hover-class="none"
+          @click="goCheckIn"
+        >
+          签到管理
+        </button>
       </view>
     </view>
   </view>
@@ -213,11 +219,11 @@ const displayLifecycle = computed(() =>
 const isDraft = computed(() => displayLifecycle.value === "draft");
 const isPublished = computed(() => displayLifecycle.value === "published");
 const isClosing = computed(() => displayLifecycle.value === "closing");
-const showActionBar = computed(() => isDraft.value || isPublished.value);
 /** 已发布 / 已结束的活动才有签到（结束后只读查看） */
 const showCheckIn = computed(
   () => isPublished.value || displayLifecycle.value === "ended",
 );
+const showActionBar = computed(() => isDraft.value || showCheckIn.value);
 
 function lifecycleLabel(lifecycle: string) {
   return LIFECYCLE_LABEL[lifecycle] ?? lifecycle;
@@ -485,15 +491,6 @@ onShow(() => {
   white-space: pre-wrap;
 }
 
-.check-in-entry {
-  margin: 8rpx 0 0;
-  height: 88rpx;
-  padding: 0;
-  line-height: 88rpx;
-  font-size: 28rpx;
-  font-weight: 600;
-}
-
 .people-block {
   margin: 8rpx 0 16rpx;
   padding-top: 8rpx;
@@ -639,10 +636,12 @@ onShow(() => {
 
 .action-btn {
   flex: 1;
+  min-width: 0;
   padding: 0;
   height: 88rpx;
   font-size: 28rpx;
   line-height: 88rpx;
+  white-space: nowrap;
 }
 
 .action-btn--primary {
