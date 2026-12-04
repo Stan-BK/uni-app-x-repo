@@ -127,6 +127,7 @@ export class SubscribeMessageService {
           title: activity.title,
           startAt: activity.startAt,
           place: activity.place,
+          now,
         }),
         miniprogramState: this.miniprogramState(),
       });
