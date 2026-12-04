@@ -23,7 +23,7 @@
 | --- | --- |
 | 渠道 | 微信商家转账（用户确认模式，`transfer-bills`） |
 | 审核 | 无人工审核，全部自动发起 |
-| 单笔金额 | 10 ～ 199999 分（不设业务下限；下限 0.1 元为微信单笔最低额度，2026-12-03 修订，原 1 分有误），且 ≤ 可用余额，允许部分提现 |
+| 单笔金额 | 10 ～ 20000 分（不设业务下限；下限 0.1 元为微信单笔最低额度，2026-12-03 修订，原 1 分有误），且 ≤ 可用余额，允许部分提现 |
 | 余额模型 | 发起即扣减（`withdrawal_debit`），失败退回（`withdrawal_refund`） |
 | 收款人 | 仅微信零钱（openid），不采集姓名 |
 | 并发笔数 | 不限制；余额扣减保证总额不超 |
@@ -110,7 +110,7 @@ model Withdrawal {
 ### 6.1 发起提现
 
 1. 小程序：`POST /me/withdrawals`，body `{ amountCents, requestId }`。
-2. 服务端校验：整数、1 ≤ amount ≤ 199999、amount ≤ 可用余额。
+2. 服务端校验：整数、1 ≤ amount ≤ 20000、amount ≤ 可用余额。
 3. 事务：锁账户 → 扣减 → 写 `withdrawal_debit` → 插入 `creating` 提现单（生成 `outBillNo`）。
 4. 事务外调用 `WechatTransferPort.createBill(...)`，参数：`out_bill_no`、`transfer_scene_id`、`openid`、`transfer_amount`、`transfer_remark`、`notify_url`。
 5. 返回 200 → 更新为 `transferring` 并保存 `packageInfo`，响应体携带 `packageInfo`。
@@ -162,12 +162,12 @@ model Withdrawal {
   - `wechat-transfer.port.ts` + `wechat-transfer.client.ts`：与 `WechatPayPort` 同风格，可注入 fake。
 - `apps/api/src/payments/`：增加 `transfer-notify` 回调处理，复用现有验签与解密。
 - `apps/api/src/settlement/`：`getWallet` 增加 `withdrawingCents`；`LedgerEntry` 查询适配新类型。
-- `apps/mp/`：钱包页增加「提现」入口、金额输入（实时校验 10 ～ min(1999.99, 可用余额)）、提现记录；拉起确认收款。
+- `apps/mp/`：钱包页增加「提现」入口、金额输入（实时校验 10 ～ min(200, 可用余额)）、提现记录；拉起确认收款。
 - `apps/admin/`：只读提现列表页。
 
 ## 9. 测试
 
-- **单元测试（纯函数）：** 微信状态映射、金额校验边界（0 / 1 / 199999 / 200000）。
+- **单元测试（纯函数）：** 微信状态映射、金额校验边界（0 / 1 / 20000 / 20001）。
 - **服务测试（mock 端口）：**
   - 创建成功 / 非 200 / 超时三种路径。
   - 重复 `requestId` 不重复扣款。

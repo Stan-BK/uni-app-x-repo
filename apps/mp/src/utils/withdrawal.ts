@@ -28,14 +28,14 @@ export function validateAmountCents(
 ): string | null {
   if (cents === null) return "请输入正确的金额（最多两位小数）";
   if (cents < WITHDRAW_MIN_CENTS) return "单笔至少 1 元";
-  if (cents > WITHDRAW_MAX_CENTS) return "单笔最高 1999.99 元";
+  if (cents > WITHDRAW_MAX_CENTS) return "单笔最高 200 元";
   if (cents > availableCents) return "超过可用余额";
   return null;
 }
 
 const ERROR_TEXT: Record<string, string> = {
   [WithdrawalErrorCode.AmountTooSmall]: "单笔至少 1 元",
-  [WithdrawalErrorCode.AmountTooLarge]: "单笔最高 1999.99 元",
+  [WithdrawalErrorCode.AmountTooLarge]: "单笔最高 200 元",
   [WithdrawalErrorCode.InsufficientBalance]: "可用余额不足",
   [WithdrawalErrorCode.NotFound]: "提现记录不存在",
   [WithdrawalErrorCode.NeedWechatLogin]: "请使用微信登录后再提现",

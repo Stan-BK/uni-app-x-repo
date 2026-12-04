@@ -17,8 +17,8 @@ export const WITHDRAWAL_STATUS_LABEL: Record<WithdrawalStatusValue, string> = {
 
 /** 单笔提现下限：1 元（100 分）。ADR-0023 决策 4 */
 export const WITHDRAW_MIN_CENTS = 100;
-/** 单笔提现上限：1999.99 元（分）。低于 2000 元，微信不要求收款人实名（ADR-0020 决策 3） */
-export const WITHDRAW_MAX_CENTS = 199999;
+/** 单笔提现上限：200 元（分）。与商户号默认单笔限额一致，且低于 2000 元，微信不要求收款人实名（ADR-0020 决策 3） */
+export const WITHDRAW_MAX_CENTS = 20000;
 
 /** 提现手续费千分比（ADR-0023 决策 3） */
 export const WITHDRAW_FEE_PERMILLE = 6;

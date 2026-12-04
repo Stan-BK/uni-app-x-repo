@@ -96,8 +96,8 @@ describe("validateWithdrawAmount", () => {
     expect(validateWithdrawAmount(100)).toBeNull();
   });
 
-  it("accepts 1999.99 yuan", () => {
-    expect(validateWithdrawAmount(199999)).toBeNull();
+  it("accepts 200 yuan (maximum)", () => {
+    expect(validateWithdrawAmount(20000)).toBeNull();
   });
 
   it.each([Number.NaN, 1000.5, Infinity, -Infinity, 2 ** 53])(
@@ -109,8 +109,8 @@ describe("validateWithdrawAmount", () => {
     },
   );
 
-  it("rejects 2000 yuan (real-name collection not in scope)", () => {
-    expect(validateWithdrawAmount(200000)).toBe(
+  it("rejects 200.01 yuan (above maximum)", () => {
+    expect(validateWithdrawAmount(20001)).toBe(
       WithdrawalErrorCode.AmountTooLarge,
     );
   });

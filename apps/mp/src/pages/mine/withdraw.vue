@@ -38,7 +38,7 @@
         到账金额 = 提现金额 − 手续费；
       </text>
       <text class="hint">
-        单笔提现 1 ～ 1999.99 元；
+        单笔提现 1 ～ 200 元；
       </text>
       <button
         class="ed-btn"
@@ -159,7 +159,7 @@ const withdrawingDisplay = computed(() =>
 );
 const placeholder = "请输入提现金额";
 
-/** 输入金额合法（1 ～ 1999.99 元）时的手续费与到账预览；服务端为准 */
+/** 输入金额合法（1 ～ 200 元）时的手续费与到账预览；服务端为准 */
 const preview = computed(() => {
   const cents = parseYuanToCents(amountInput.value);
   if (cents === null || cents < WITHDRAW_MIN_CENTS || cents > WITHDRAW_MAX_CENTS) {
