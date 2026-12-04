@@ -33,7 +33,7 @@
 | 取消 | 未发的开场提醒 `cancelled`；已发送不撤回 |
 | 存储 | `SubscribeMessageJob`；进程内扫描；无 Redis/MQ |
 | 模板 ID | 环境变量；公共模板稍后在微信公众平台选取 |
-| 文案 | 只锁字段语义：名称、开始时间、地点、固定状态 |
+| 文案 | 按两个模板的关键词映射：名称、时间 / 地点，开场提醒另含距离开始的分钟数；不再发送固定状态 |
 | 接收人 | 仅报名者微信 `openId`。不通知主办 |
 | Admin | 不改 |
 
@@ -106,14 +106,16 @@
 
 ## 5. 模板字段
 
-公共模板稍后选取。实现按所选模板关键词名映射，语义固定：
+两个模板各自选取，关键词名写死在 `SUBSCRIBE_TEMPLATE_KEYWORDS`（`apps/api/src/subscribe-messages/subscribe-message.payload.ts`）：
 
-| 语义 | 报名成功 | 开场提醒 | 微信类型约束 |
+| 语义 | 报名成功（`registration_confirmed`） | 开场提醒（`activity_starting`） | 微信类型约束 |
 | --- | --- | --- | --- |
-| 活动名称 | `title`，超长截断 | 同左 | `thing` ≤ 20 字符 |
-| 开始时间 | `startAt`，格式 `yyyy年M月d日 HH:mm`；无则「时间待定」 | 同左 | `date` 或 `time`，按模板 |
-| 地点 | `place` trim；空则「地点待定」 | 同左 | `thing` ≤ 20 字符 |
-| 状态 | 固定「报名成功」 | 固定「即将开始」 | `phrase` ≤ 5 个汉字 |
+| 活动名称 | `thing2`，`title` 超长截断 | `thing4`，同左 | `thing` ≤ 20 字符 |
+| 活动时间 | `date4`，格式 `yyyy年M月d日 HH:mm`；无则「时间待定」 | 不发送 | `date` |
+| 地址 / 地点 | `thing5`，`place` trim；空则「地点待定」 | `thing6`，同左 | `thing` ≤ 20 字符 |
+| 距离开始时间 | 不发送 | `character_string17`，`开始时间 - 发送时刻` 向上取整的分钟数，形如 `45min` | `character_string`，仅数字 / 字母 / 符号 |
+
+不再发送状态字段。微信要求请求的 `data` 与模板字段一一对应，多传或少传都会返回 `40037`。
 
 截断按 Unicode 码元（`Array.from(s).slice(0, n).join("")`）。不含姓名、手机号。
 
