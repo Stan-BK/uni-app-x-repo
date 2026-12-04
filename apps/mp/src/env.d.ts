@@ -5,6 +5,7 @@ interface ImportMetaEnv {
   readonly VITE_AUTH_DEV_BYPASS?: string
   readonly VITE_WEIXIN_SUBSCRIBE_TMPL_REGISTRATION_CONFIRMED?: string
   readonly VITE_WEIXIN_SUBSCRIBE_TMPL_ACTIVITY_STARTING?: string
+  readonly VITE_WEIXIN_SUBSCRIBE_TMPL_ACTIVITY_CANCELLED?: string
 }
 
 interface ImportMeta {

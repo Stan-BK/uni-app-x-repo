@@ -1,11 +1,11 @@
+import { registrationSubscribeTmplIds } from "@activity/shared";
+
 function configuredTmplIds(): string[] {
-  const ids = [
-    import.meta.env.VITE_WEIXIN_SUBSCRIBE_TMPL_REGISTRATION_CONFIRMED,
-    import.meta.env.VITE_WEIXIN_SUBSCRIBE_TMPL_ACTIVITY_STARTING,
-  ];
-  return ids
-    .map((id) => (typeof id === "string" ? id.trim() : ""))
-    .filter((id) => id.length > 0);
+  return registrationSubscribeTmplIds({
+    registrationConfirmed: import.meta.env.VITE_WEIXIN_SUBSCRIBE_TMPL_REGISTRATION_CONFIRMED,
+    activityStarting: import.meta.env.VITE_WEIXIN_SUBSCRIBE_TMPL_ACTIVITY_STARTING,
+    activityCancelled: import.meta.env.VITE_WEIXIN_SUBSCRIBE_TMPL_ACTIVITY_CANCELLED,
+  });
 }
 
 export async function requestRegistrationSubscribe(): Promise<void> {
