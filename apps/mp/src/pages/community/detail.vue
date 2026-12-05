@@ -259,9 +259,9 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
-import { onLoad, onReachBottom, onShareAppMessage, onShow } from "@dcloudio/uni-app";
+import { onLoad, onReachBottom, onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
 import { COMMUNITY_COMMENT_BODY_MAX } from "@activity/shared";
-import { getPostShareMessage } from "@/adapters/share";
+import { BRAND_SHARE_IMAGE_URL, getPostShareMessage } from "@/adapters/share";
 import {
   createCommunityComment,
   deleteCommunityComment,
@@ -682,8 +682,26 @@ onReachBottom(() => {
 });
 
 onShareAppMessage(() => {
-  if (!post.value) return { title: "社区", path: "/pages/community/index" };
+  if (!post.value) {
+    return {
+      title: "社区",
+      path: "/pages/community/index",
+      imageUrl: BRAND_SHARE_IMAGE_URL,
+    };
+  }
   return getPostShareMessage(post.value);
+});
+
+onShareTimeline(() => {
+  if (!post.value) {
+    return { title: "社区", imageUrl: BRAND_SHARE_IMAGE_URL };
+  }
+  const msg = getPostShareMessage(post.value);
+  return {
+    title: msg.title,
+    query: `id=${encodeURIComponent(post.value.id)}`,
+    imageUrl: msg.imageUrl,
+  };
 });
 </script>
 
