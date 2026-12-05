@@ -168,7 +168,13 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { onLoad, onShow } from "@dcloudio/uni-app";
+import { onLoad, onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
+import {
+  BRAND_SHARE_IMAGE_URL,
+  canShareActivity,
+  getActivityShareMessage,
+  syncMpShareMenuForActivity,
+} from "@/adapters/share";
 import {
   cancelActivity,
   getActivity,
@@ -300,6 +306,7 @@ async function onPublish() {
   acting.value = true;
   try {
     activity.value = await publishActivity(activityId.value);
+    syncMpShareMenuForActivity(activity.value);
     markOrganizerListDirty();
     markHomePageDirty();
     uni.showToast({ title: "已发布", icon: "success" });
@@ -321,6 +328,7 @@ async function onUnpublish() {
   acting.value = true;
   try {
     activity.value = await unpublishActivity(activityId.value);
+    syncMpShareMenuForActivity(activity.value);
     markOrganizerListDirty();
     markHomePageDirty();
     markMinePageDirty();
@@ -348,6 +356,7 @@ async function onTakeDown() {
   acting.value = true;
   try {
     activity.value = await cancelActivity(activityId.value);
+    syncMpShareMenuForActivity(activity.value);
     markOrganizerListDirty();
     markHomePageDirty();
     markMinePageDirty();
@@ -391,8 +400,34 @@ async function load(id: string) {
     uni.showToast({ title: errMessage(e), icon: "none" });
   } finally {
     loading.value = false;
+    syncMpShareMenuForActivity(activity.value);
   }
 }
+
+onShareAppMessage(() => {
+  const a = activity.value;
+  if (!canShareActivity(a)) {
+    return {
+      title: "活动",
+      path: "/pages/home/index",
+      imageUrl: BRAND_SHARE_IMAGE_URL,
+    };
+  }
+  return getActivityShareMessage(a!);
+});
+
+onShareTimeline(() => {
+  const a = activity.value;
+  if (!canShareActivity(a)) {
+    return { title: "活动", imageUrl: BRAND_SHARE_IMAGE_URL };
+  }
+  const msg = getActivityShareMessage(a!);
+  return {
+    title: msg.title,
+    query: `id=${encodeURIComponent(a!.id)}`,
+    imageUrl: msg.imageUrl,
+  };
+});
 
 onLoad((query) => {
   const id = String(query?.id ?? "").trim();
@@ -400,6 +435,7 @@ onLoad((query) => {
   if (!id) {
     loading.value = false;
     activity.value = null;
+    syncMpShareMenuForActivity(null);
   }
 });
 
