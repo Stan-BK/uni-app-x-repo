@@ -1,6 +1,6 @@
 # 小程序页面转发与朋友圈 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 为首页、社区列表、我的动态、动态详情补齐右上角转发/朋友圈；为组织者活动详情在 `published` 时提供与公开活动详情一致的分享，非 `published` 隐藏菜单且不允许分享。
 
@@ -37,13 +37,13 @@
 
 **Files:** 无改动。
 
-- [ ] **Step 1: 记录类型检查基线**
+- [x] **Step 1: 记录类型检查基线**
 
 Run: `cd /agent/repos/uni-app-x-repo && pnpm --filter @activity/mp type-check`
 
 Expected: 退出码 0。若基线已有错误，记录错误数量与文件，后续只保证不新增错误。
 
-- [ ] **Step 2: 确认分支**
+- [x] **Step 2: 确认分支**
 
 Run: `git branch --show-current`
 
@@ -64,7 +64,7 @@ Expected: `cursor/mp-home-community-share-758c`
   - `getPostShareMessage(post): MpShareMessage`（无首图时 `imageUrl` 必为品牌 logo）
   - `export function syncMpShareMenuForActivity(activity: ActivityShareSource | null | undefined): void`
 
-- [ ] **Step 1: 写自检脚本（此时尚未改模块语义，先定预期）**
+- [x] **Step 1: 写自检脚本（此时尚未改模块语义，先定预期）**
 
 在仓库根目录创建 `tmp-share-check.mts`：
 
@@ -98,13 +98,13 @@ assert.equal(emptyBody.imageUrl, BRAND_SHARE_IMAGE_URL);
 console.log("share adapter check passed");
 ```
 
-- [ ] **Step 2: 运行自检，确认当前失败（无图时无 imageUrl）**
+- [x] **Step 2: 运行自检，确认当前失败（无图时无 imageUrl）**
 
 Run: `node tmp-share-check.mts`
 
 Expected: FAIL（`BRAND_SHARE_IMAGE_URL is not defined` 或 `noCover.imageUrl` 断言失败）。
 
-- [ ] **Step 3: 实现适配层改动**
+- [x] **Step 3: 实现适配层改动**
 
 在 `apps/mp/src/adapters/share.ts` 顶部（文件注释后）增加：
 
@@ -145,13 +145,13 @@ export function syncMpShareMenuForActivity(
 
 不要改 `getActivityShareMessage` 的无封面行为。
 
-- [ ] **Step 4: 再跑自检**
+- [x] **Step 4: 再跑自检**
 
 Run: `node tmp-share-check.mts`
 
 Expected: 打印 `share adapter check passed`，退出码 0。
 
-- [ ] **Step 5: 删除临时脚本并提交**
+- [x] **Step 5: 删除临时脚本并提交**
 
 ```bash
 rm -f tmp-share-check.mts
@@ -170,7 +170,7 @@ git commit -m "feat(mp): 分享适配层增加品牌 logo 与动态无图回落"
 - Consumes: 无
 - Produces: 下列 path 的 style 含 `enableShareAppMessage: true` 与 `enableShareTimeline: true`
 
-- [ ] **Step 1: 更新各页 style**
+- [x] **Step 1: 更新各页 style**
 
 对下列条目写入（或合并）两个布尔字段：
 
@@ -209,7 +209,7 @@ git commit -m "feat(mp): 分享适配层增加品牌 logo 与动态无图回落"
 }
 ```
 
-- [ ] **Step 2: 提交**
+- [x] **Step 2: 提交**
 
 ```bash
 git add apps/mp/src/pages.json
@@ -227,7 +227,7 @@ git commit -m "feat(mp): 为目标页开启转发与朋友圈开关"
 - Consumes: `BRAND_SHARE_IMAGE_URL` from `@/adapters/share`
 - Produces: `onShareAppMessage` / `onShareTimeline` 返回固定首页卡片
 
-- [ ] **Step 1: 增加 import**
+- [x] **Step 1: 增加 import**
 
 在 `@dcloudio/uni-app` 的 import 中加入 `onShareAppMessage`、`onShareTimeline`。
 
@@ -237,7 +237,7 @@ git commit -m "feat(mp): 为目标页开启转发与朋友圈开关"
 import { BRAND_SHARE_IMAGE_URL } from "@/adapters/share";
 ```
 
-- [ ] **Step 2: 注册回调**
+- [x] **Step 2: 注册回调**
 
 在 `<script setup>` 内合适位置（其它 `onShow` / `onPullDownRefresh` 附近）加入：
 
@@ -254,7 +254,7 @@ onShareTimeline(() => ({
 }));
 ```
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add apps/mp/src/pages/home/index.vue
@@ -273,7 +273,7 @@ git commit -m "feat(mp): 首页支持转发与朋友圈"
 - Consumes: `getPostShareMessage`、`BRAND_SHARE_IMAGE_URL`
 - Produces: 好友兜底含 logo；`onShareTimeline` → 社区入口 + logo
 
-- [ ] **Step 1: 改 `community/index.vue`**
+- [x] **Step 1: 改 `community/index.vue`**
 
 1. 从 `@dcloudio/uni-app` 增加 `onShareTimeline`。
 2. import 改为：
@@ -304,7 +304,7 @@ onShareTimeline(() => ({
 }));
 ```
 
-- [ ] **Step 2: 改 `community/mine.vue`（同样逻辑）**
+- [x] **Step 2: 改 `community/mine.vue`（同样逻辑）**
 
 1. 增加 `onShareTimeline` import。
 2. import：`BRAND_SHARE_IMAGE_URL`、`getPostShareMessage`。
@@ -330,7 +330,7 @@ onShareTimeline(() => ({
 }));
 ```
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add apps/mp/src/pages/community/index.vue apps/mp/src/pages/community/mine.vue
@@ -348,7 +348,7 @@ git commit -m "feat(mp): 社区列表与我的动态支持朋友圈并补齐分�
 - Consumes: `getPostShareMessage`、`BRAND_SHARE_IMAGE_URL`；页内 `post` ref
 - Produces: `onShareTimeline`；好友无帖兜底也带 logo
 
-- [ ] **Step 1: 更新 import 与好友兜底**
+- [x] **Step 1: 更新 import 与好友兜底**
 
 将：
 
@@ -400,7 +400,7 @@ onShareTimeline(() => {
 });
 ```
 
-- [ ] **Step 2: 提交**
+- [x] **Step 2: 提交**
 
 ```bash
 git add apps/mp/src/pages/community/detail.vue
@@ -418,7 +418,7 @@ git commit -m "feat(mp): 动态详情支持分享到朋友圈"
 - Consumes: `canShareActivity`、`getActivityShareMessage`、`syncMpShareMenuForActivity`、`BRAND_SHARE_IMAGE_URL`
 - Produces: 仅 raw `lifecycle === "published"` 时显示菜单并返回公开活动详情卡片；否则隐藏菜单；回调兜底不带活动 id
 
-- [ ] **Step 1: 增加 import**
+- [x] **Step 1: 增加 import**
 
 ```ts
 import { onLoad, onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
@@ -430,7 +430,7 @@ import {
 } from "@/adapters/share";
 ```
 
-- [ ] **Step 2: 在 load / 状态变更后同步菜单**
+- [x] **Step 2: 在 load / 状态变更后同步菜单**
 
 在 `load` 的 `finally` 中（`loading.value = false` 之后）调用：
 
@@ -458,7 +458,7 @@ if (!id) {
 }
 ```
 
-- [ ] **Step 3: 注册分享回调**
+- [x] **Step 3: 注册分享回调**
 
 ```ts
 onShareAppMessage(() => {
@@ -502,7 +502,7 @@ onShareTimeline(() => {
 
 若产品后续要求朋友圈也必须进公开详情，需改产品入口（例如只在公开详情发朋友圈），不在本计划用 hack 伪造 path。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add apps/mp/src/pages/organizer/detail.vue
@@ -517,13 +517,13 @@ git commit -m "feat(mp): 组织者已发布活动详情支持转发与朋友圈"
 - Modify: `docs/superpowers/specs/2026-12-05-mp-page-share-and-timeline-design.md`（状态改为 Implemented，仅在手测通过后）
 - Modify: `docs/superpowers/plans/2026-12-05-mp-page-share-and-timeline.md`（勾选本计划已完成步骤）
 
-- [ ] **Step 1: 类型检查**
+- [x] **Step 1: 类型检查**
 
 Run: `cd /agent/repos/uni-app-x-repo && pnpm --filter @activity/mp type-check`
 
 Expected: 退出码 0（或不新增相对 Task 0 的错误）。
 
-- [ ] **Step 2: 手测清单（微信开发者工具 / 真机）**
+- [ ] **Step 2: 手测清单（微信开发者工具 / 真机）**（静态核对见 `.superpowers/sdd/task-7-report.md`；交互待人工）
 
 | # | 步骤 | 期望 |
 | --- | --- | --- |
