@@ -533,7 +533,7 @@ Expected: 退出码 0（或不新增相对 Task 0 的错误）。
 | 2 | 首页右上角 → 朋友圈 | 标题「发现活动」，封面 logo | PASS — `onShareTimeline` + `BRAND_SHARE_IMAGE_URL` | DEFERRED |
 | 3 | 社区列表卡片「分享」 | 打开对应动态详情；无图时封面为 logo | PASS — 卡片 `open-type="share"` + `getPostShareMessage` 无图回落 logo | DEFERRED |
 | 4 | 社区列表右上角转发 / 朋友圈 | 标题「社区」，进社区列表 | PASS — fallback `/pages/community/index`；`pages.json` 双开关 | DEFERRED |
-| 5 | 我的动态：同上 | 菜单/朋友圈进社区列表（非 mine path） | PASS — `mine.vue` 与列表页一致，fallback 非 mine path | DEFERRED |
+| 5 | 我的动态 | 可转发好友（菜单兜底社区）；**无朋友圈** | PASS — 仅 `enableShareAppMessage`；`hideShareMenu(shareTimeline)` | DEFERRED |
 | 6 | 动态详情 → 朋友圈 | query 含正确 id；无图用 logo | PASS — `detail.vue` `onShareTimeline` 含 `id` query 与 logo 回落 | DEFERRED |
 | 7 | 组织者已上架详情 → 转发 | 打开**公开**活动详情；有封面用活动图；**无朋友圈入口** | PASS — `getActivityShareMessage`；`pages.json` 无 timeline；sync 隐藏 timeline | DEFERRED |
 | 8 | 组织者草稿/下架详情 | 右上角无转发 | PASS — `syncMpShareMenuForActivity` 非 published 时 hide | DEFERRED — 需目视菜单 |

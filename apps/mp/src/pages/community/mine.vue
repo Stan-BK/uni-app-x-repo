@@ -30,7 +30,6 @@ import {
   onPullDownRefresh,
   onReachBottom,
   onShareAppMessage,
-  onShareTimeline,
   onShow,
 } from "@dcloudio/uni-app";
 import CommunityPostCard from "@/components/community-post-card/community-post-card.vue";
@@ -108,6 +107,12 @@ function goCompose() {
 }
 
 onShow(() => {
+  // #ifdef MP-WEIXIN
+  // 朋友圈无法改 path，从此页发出会落到需登录的「我的动态」；发朋友圈请走社区列表或动态详情
+  uni.hideShareMenu({
+    menus: ["shareTimeline"] as UniNamespace.ShowShareMenuOptionsMenu[],
+  });
+  // #endif
   void load({ reset: true });
 });
 
@@ -132,11 +137,6 @@ onShareAppMessage((res: { target?: { dataset?: Record<string, string> } }) => {
   }
   return getPostShareMessage(post);
 });
-
-onShareTimeline(() => ({
-  title: "社区",
-  imageUrl: BRAND_SHARE_IMAGE_URL,
-}));
 </script>
 
 <style scoped lang="scss">

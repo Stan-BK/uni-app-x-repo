@@ -3,15 +3,16 @@
 - **日期：** 2026-12-05
 - **状态：** Approved
 - **关联 ADR：** 无新建；行为对齐 [ADR-0006](../../adr/0006-activity-discovery-and-public-visibility.md)（活动分享）、[ADR-0016](../../adr/0016-community-feed.md)（动态仅微信分享、无站内转发）
-- **范围：** 小程序首页、社区列表、我的动态、动态详情、组织者活动详情的右上角「转发给好友 / 分享到朋友圈」；公开活动详情已具备能力，本规格不改其行为。
+- **范围：** 小程序首页、社区列表、我的动态、动态详情、组织者活动详情的右上角分享；公开活动详情已具备能力，本规格不改其行为。我的动态与组织者详情仅好友转发（不开朋友圈）。
 
 ## 1. 目标
 
-补齐若干页面的微信分享能力：首页可转发与发朋友圈；社区列表 / 我的动态补开好友转发开关并支持朋友圈；动态详情支持朋友圈；组织者活动详情在已上架（`published`）时可转发与发朋友圈。
+补齐若干页面的微信分享能力：首页可转发与发朋友圈；社区列表补开好友转发与朋友圈；我的动态仅好友转发；动态详情支持朋友圈；组织者已上架详情仅转发好友（落地公开活动详情）。
 
 成功标准：
 - 首页右上角可转好友、可发朋友圈；卡片标题「发现活动」，封面为品牌 logo；打开后进入首页。
-- 社区列表 / 我的动态：卡片「分享」仍转发该动态详情；右上角菜单转发兜底到社区入口；可发朋友圈（社区入口 + 品牌 logo）。
+- 社区列表：卡片「分享」仍转发该动态详情；右上角菜单转发兜底到社区入口；可发朋友圈（社区入口 + 品牌 logo）。
+- 我的动态：卡片/菜单可转好友（菜单兜底社区入口）；**不开朋友圈**（避免落到需登录的 mine 页）。
 - 动态详情可发朋友圈；打开后进入对应动态详情；无动态或无图时使用品牌 logo 兜底。
 - 组织者详情仅 `lifecycle=published` 显示「转发给好友」；卡片 path 必须为公开活动详情 `/pages/activity/detail?id=...`，**禁止**落到组织者详情。因微信朋友圈无法自定义与当前页不同的 path，组织者详情**不开朋友圈**（发朋友圈请走公开活动详情页）。
 - 非 `published` 隐藏转发，不允许分享。
@@ -24,7 +25,8 @@
 | 入口 | 仅右上角菜单（及社区卡片既有 `open-type="share"`）；不新增页内分享按钮 |
 | 首页好友 / 朋友圈 | 标题「发现活动」；好友 path `/pages/home/index`；封面品牌 logo |
 | 社区列表 / 我的动态 · 好友 | 卡片带 `data-id` 时分享该动态；菜单无 id 时兜底 `{ title: "社区", path: "/pages/community/index", imageUrl: logo }` |
-| 社区列表 / 我的动态 · 朋友圈 | 统一 `{ title: "社区", imageUrl: logo }`；单条动态发朋友圈走详情页 |
+| 社区列表 · 朋友圈 | `{ title: "社区", imageUrl: logo }`；单条动态发朋友圈走详情页 |
+| 我的动态 · 朋友圈 | **不开**（微信限制会落到 mine；发朋友圈走社区列表或动态详情） |
 | 动态详情 · 朋友圈 | 有动态：标题与 `getPostShareMessage` 一致，`query: id=<id>`，封面优先动态首图否则 logo；无动态：`{ title: "社区", imageUrl: logo }` |
 | 动态 / 列表分享无图 | 补品牌 logo 为 `imageUrl` |
 | 组织者详情 | 仅 `published` 可**转发给好友**；内容用 `getActivityShareMessage`（path = 公开活动详情）。**不开朋友圈**（微信限制无法改落地 path）。非 `published` **不允许分享**（`hideShareMenu`） |
@@ -38,7 +40,7 @@
 采用「页面开关 + 页面回调 + 适配层常量/无图回落」最小方案。
 
 - **方案 A（不采用）：** 仅改 `pages.json` 开关、不写朋友圈回调。朋友圈菜单可能出现但内容不可控或无效。
-- **方案 B（采用）：** 各目标页按需开启 `enableShareAppMessage` / `enableShareTimeline`，补齐回调；组织者详情仅好友转发 + 按 lifecycle 显隐菜单，不开朋友圈；logo 与动态无图回落集中在 `share.ts`。
+- **方案 B（采用）：** 各目标页按需开启分享开关并补齐回调；组织者详情与「我的动态」仅好友转发、不开朋友圈；logo 与动态无图回落集中在 `share.ts`。
 - **方案 C（不采用）：** 把首页/社区入口分享全部抽成适配层函数。本次调用点少，过度封装。
 
 ## 4. 组件与接口
@@ -59,7 +61,7 @@
 | --- | --- |
 | `pages/home/index` | `enableShareAppMessage`、`enableShareTimeline` |
 | `pages/community/index` | 同上（此前好友回调有、开关缺失） |
-| `pages/community/mine` | 同上 |
+| `pages/community/mine` | 仅 `enableShareAppMessage`（**不开** `enableShareTimeline`） |
 | `pages/community/detail` | 补 `enableShareTimeline`（已有好友开关） |
 | `pages/organizer/detail` | 仅 `enableShareAppMessage`（**不开** `enableShareTimeline`） |
 
@@ -69,9 +71,13 @@
 - `onShareAppMessage` → `{ title: "发现活动", path: "/pages/home/index", imageUrl: BRAND_SHARE_IMAGE_URL }`
 - `onShareTimeline` → `{ title: "发现活动", imageUrl: BRAND_SHARE_IMAGE_URL }`
 
-**社区列表 / 我的动态**
-- 保留现有 `onShareAppMessage`（按 `dataset.id` 找帖；否则社区兜底）；兜底与帖子无图场景带 logo（经 `getPostShareMessage` 或显式兜底对象）。
+**社区列表**
+- 保留现有 `onShareAppMessage`（按 `dataset.id` 找帖；否则社区兜底）；兜底与帖子无图场景带 logo。
 - 新增 `onShareTimeline` → `{ title: "社区", imageUrl: BRAND_SHARE_IMAGE_URL }`
+
+**我的动态**
+- 保留 `onShareAppMessage`（同上，菜单兜底进社区列表）。
+- **不注册** `onShareTimeline`；`onShow` 时 `hideShareMenu(shareTimeline)`。
 
 **动态详情**
 - 保留现有 `onShareAppMessage`。
@@ -88,13 +94,13 @@
 - 动态已删除 / 详情无帖：朋友圈与好友兜底「社区」+ logo，不分享已删正文。
 - 组织者详情从草稿切到发布（或反向）：须在数据刷新后重新 `show`/`hide` 转发菜单。
 - 微信朋友圈分享无法携带卡片 `open-type` 的 `dataset`：列表页朋友圈不尝试分享单帖。
-- 微信朋友圈无法自定义与当前页不同的 path：组织者详情因此不开朋友圈，避免落地组织者鉴权页。
+- 微信朋友圈无法自定义与当前页不同的 path：组织者详情与「我的动态」因此不开朋友圈。
 
 ## 6. 测试要点
 
 - 首页：好友卡片标题与 logo；朋友圈标题与 logo；打开进首页。
 - 社区列表：卡片分享进动态详情；菜单分享进社区；朋友圈进社区。
-- 我的动态：同上（菜单/朋友圈进社区，非「我的动态」path——与现有好友兜底一致）。
+- 我的动态：可转发好友（菜单兜底进社区）；无朋友圈入口。
 - 动态详情：朋友圈打开带正确 id；无图用 logo。
 - 组织者详情：已上架仅有「转发」、无「朋友圈」；转发卡片打开**公开**活动详情；草稿/下架等无分享菜单。
 - 回归：公开活动详情好友 + 朋友圈仍可用。
