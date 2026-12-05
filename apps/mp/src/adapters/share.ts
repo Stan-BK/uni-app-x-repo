@@ -1,5 +1,8 @@
 /** 分享适配：条件编译收口在此，业务页只调统一接口。 */
 
+export const BRAND_SHARE_IMAGE_URL =
+  "https://juyouu.oss-cn-shenzhen.aliyuncs.com/avatars/juyouu_logo.png";
+
 export type ActivityShareSource = {
   id: string;
   title: string;
@@ -15,6 +18,22 @@ export type MpShareMessage = {
 
 export function canShareActivity(activity: ActivityShareSource | null | undefined): boolean {
   return activity?.lifecycle === "published";
+}
+
+/** 按活动是否可分享同步微信右上角转发/朋友圈菜单（仅 MP-WEIXIN）。 */
+export function syncMpShareMenuForActivity(
+  activity: ActivityShareSource | null | undefined,
+): void {
+  // #ifdef MP-WEIXIN
+  const menus = ["shareAppMessage", "shareTimeline"];
+  if (canShareActivity(activity)) {
+    uni.showShareMenu({
+      menus: menus as UniNamespace.ShowShareMenuOptionsMenu[],
+    });
+  } else {
+    uni.hideShareMenu({ menus } as UniNamespace.HideShareMenuOptions);
+  }
+  // #endif
 }
 
 export function buildActivitySharePath(id: string): string {
@@ -48,7 +67,7 @@ export function getPostShareMessage(post: PostShareSource): MpShareMessage {
   const title = (post.body || "").trim().slice(0, 30) || "社区动态";
   const msg: MpShareMessage = { title, path: buildPostSharePath(post.id) };
   const cover = post.images?.[0]?.url?.trim();
-  if (cover) msg.imageUrl = cover;
+  msg.imageUrl = cover || BRAND_SHARE_IMAGE_URL;
   return msg;
 }
 
