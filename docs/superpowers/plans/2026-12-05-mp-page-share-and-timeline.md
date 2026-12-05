@@ -547,7 +547,7 @@ git add docs/superpowers/specs/2026-12-05-mp-page-share-and-timeline-design.md d
 git commit -m "docs: 标记页面分享规格已实现"
 ```
 
-- [ ] **Step 4: 推送分支**
+- [x] **Step 4: 推送分支**
 
 ```bash
 git push -u origin cursor/mp-home-community-share-758c
