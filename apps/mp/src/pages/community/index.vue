@@ -61,13 +61,14 @@ import {
   onPullDownRefresh,
   onReachBottom,
   onShareAppMessage,
+  onShareTimeline,
   onShow,
 } from "@dcloudio/uni-app";
 import EdTabBar from "@/components/ed-tab-bar/ed-tab-bar.vue";
 import EdPageBg from "@/components/ed-page-bg/ed-page-bg.vue";
 import CommunityPostCard from "@/components/community-post-card/community-post-card.vue";
 import { getPageContentTopPx } from "@/adapters/nav";
-import { getPostShareMessage } from "@/adapters/share";
+import { BRAND_SHARE_IMAGE_URL, getPostShareMessage } from "@/adapters/share";
 import {
   listCommunityPosts,
   type CommunityPost,
@@ -208,9 +209,20 @@ onReachBottom(() => {
 onShareAppMessage((res: { target?: { dataset?: Record<string, string> } }) => {
   const id = res?.target?.dataset?.id;
   const post = id ? items.value.find((p) => p.id === id) : undefined;
-  if (!post) return { title: "社区", path: "/pages/community/index" };
+  if (!post) {
+    return {
+      title: "社区",
+      path: "/pages/community/index",
+      imageUrl: BRAND_SHARE_IMAGE_URL,
+    };
+  }
   return getPostShareMessage(post);
 });
+
+onShareTimeline(() => ({
+  title: "社区",
+  imageUrl: BRAND_SHARE_IMAGE_URL,
+}));
 </script>
 
 <style scoped lang="scss">

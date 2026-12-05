@@ -30,10 +30,11 @@ import {
   onPullDownRefresh,
   onReachBottom,
   onShareAppMessage,
+  onShareTimeline,
   onShow,
 } from "@dcloudio/uni-app";
 import CommunityPostCard from "@/components/community-post-card/community-post-card.vue";
-import { getPostShareMessage } from "@/adapters/share";
+import { BRAND_SHARE_IMAGE_URL, getPostShareMessage } from "@/adapters/share";
 import { listMyCommunityPosts, type CommunityPost } from "@/api/community";
 import { useUserStore } from "@/stores/user";
 import { ApiError } from "@/utils/request";
@@ -122,9 +123,20 @@ onReachBottom(() => {
 onShareAppMessage((res: { target?: { dataset?: Record<string, string> } }) => {
   const id = res?.target?.dataset?.id;
   const post = id ? items.value.find((p) => p.id === id) : undefined;
-  if (!post) return { title: "社区", path: "/pages/community/index" };
+  if (!post) {
+    return {
+      title: "社区",
+      path: "/pages/community/index",
+      imageUrl: BRAND_SHARE_IMAGE_URL,
+    };
+  }
   return getPostShareMessage(post);
 });
+
+onShareTimeline(() => ({
+  title: "社区",
+  imageUrl: BRAND_SHARE_IMAGE_URL,
+}));
 </script>
 
 <style scoped lang="scss">
