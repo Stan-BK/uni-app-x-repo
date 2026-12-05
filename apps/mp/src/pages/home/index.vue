@@ -173,8 +173,11 @@ import {
   onPageScroll,
   onPullDownRefresh,
   onReachBottom,
+  onShareAppMessage,
+  onShareTimeline,
   onShow,
 } from "@dcloudio/uni-app";
+import { BRAND_SHARE_IMAGE_URL } from "@/adapters/share";
 import EdTabBar from "@/components/ed-tab-bar/ed-tab-bar.vue";
 import ActivityListCard from "@/components/activity-list-card/activity-list-card.vue";
 import EdHotDeck from "@/components/ed-hot-deck/ed-hot-deck.vue";
@@ -442,6 +445,17 @@ onPullDownRefresh(async () => {
     uni.stopPullDownRefresh();
   }
 });
+
+onShareAppMessage(() => ({
+  title: "发现活动",
+  path: "/pages/home/index",
+  imageUrl: BRAND_SHARE_IMAGE_URL,
+}));
+
+onShareTimeline(() => ({
+  title: "发现活动",
+  imageUrl: BRAND_SHARE_IMAGE_URL,
+}));
 </script>
 
 <style scoped lang="scss">

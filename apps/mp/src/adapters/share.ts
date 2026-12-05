@@ -1,5 +1,8 @@
 /** 分享适配：条件编译收口在此，业务页只调统一接口。 */
 
+export const BRAND_SHARE_IMAGE_URL =
+  "https://juyouu.oss-cn-shenzhen.aliyuncs.com/avatars/juyouu_logo.png";
+
 export type ActivityShareSource = {
   id: string;
   title: string;
@@ -15,6 +18,27 @@ export type MpShareMessage = {
 
 export function canShareActivity(activity: ActivityShareSource | null | undefined): boolean {
   return activity?.lifecycle === "published";
+}
+
+/**
+ * 按活动是否可分享同步微信右上角「转发」菜单（仅 MP-WEIXIN）。
+ * 仅管理 shareAppMessage：朋友圈无法自定义 path，组织者详情发朋友圈会落到组织者页，
+ * 与「必须打开公开活动详情」冲突，故不在此开启 shareTimeline。
+ */
+export function syncMpShareMenuForActivity(
+  activity: ActivityShareSource | null | undefined,
+): void {
+  // #ifdef MP-WEIXIN
+  const friendMenus = ["shareAppMessage"] as UniNamespace.ShowShareMenuOptionsMenu[];
+  const timelineMenus = ["shareTimeline"] as UniNamespace.ShowShareMenuOptionsMenu[];
+  // 始终隐藏朋友圈，避免从组织者页发出不可达的公开落地链
+  uni.hideShareMenu({ menus: timelineMenus });
+  if (canShareActivity(activity)) {
+    uni.showShareMenu({ menus: friendMenus });
+  } else {
+    uni.hideShareMenu({ menus: friendMenus });
+  }
+  // #endif
 }
 
 export function buildActivitySharePath(id: string): string {
@@ -48,7 +72,7 @@ export function getPostShareMessage(post: PostShareSource): MpShareMessage {
   const title = (post.body || "").trim().slice(0, 30) || "社区动态";
   const msg: MpShareMessage = { title, path: buildPostSharePath(post.id) };
   const cover = post.images?.[0]?.url?.trim();
-  if (cover) msg.imageUrl = cover;
+  msg.imageUrl = cover || BRAND_SHARE_IMAGE_URL;
   return msg;
 }
 

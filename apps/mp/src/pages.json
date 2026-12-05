@@ -13,7 +13,9 @@
         "navigationBarTitleText": "活动首页",
         "navigationStyle": "custom",
         "enablePullDownRefresh": true,
-        "onReachBottomDistance": 80
+        "onReachBottomDistance": 80,
+        "enableShareAppMessage": true,
+        "enableShareTimeline": true
       }
     },
     {
@@ -22,7 +24,9 @@
         "navigationBarTitleText": "社区",
         "navigationStyle": "custom",
         "enablePullDownRefresh": true,
-        "onReachBottomDistance": 80
+        "onReachBottomDistance": 80,
+        "enableShareAppMessage": true,
+        "enableShareTimeline": true
       }
     },
     {
@@ -35,7 +39,8 @@
       "path": "pages/community/detail",
       "style": {
         "navigationBarTitleText": "动态详情",
-        "enableShareAppMessage": true
+        "enableShareAppMessage": true,
+        "enableShareTimeline": true
       }
     },
     {
@@ -51,7 +56,8 @@
       "style": {
         "navigationBarTitleText": "我的动态",
         "enablePullDownRefresh": true,
-        "onReachBottomDistance": 80
+        "onReachBottomDistance": 80,
+        "enableShareAppMessage": true
       }
     },
     {
@@ -121,7 +127,8 @@
     {
       "path": "pages/organizer/detail",
       "style": {
-        "navigationBarTitleText": "活动详情"
+        "navigationBarTitleText": "活动详情",
+        "enableShareAppMessage": true
       }
     },
     {
