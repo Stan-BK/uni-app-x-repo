@@ -1,6 +1,6 @@
 # 小程序页面转发与朋友圈 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Use checkbox syntax (`- [ ]` / `- [x]`) on steps to track completion.
 
 **Goal:** 为首页、社区列表、我的动态、动态详情补齐右上角转发/朋友圈；为组织者活动详情在 `published` 时提供与公开活动详情一致的分享，非 `published` 隐藏菜单且不允许分享。
 
@@ -523,20 +523,34 @@ Run: `cd /agent/repos/uni-app-x-repo && pnpm --filter @activity/mp type-check`
 
 Expected: 退出码 0（或不新增相对 Task 0 的错误）。
 
-- [ ] **Step 2: 手测清单（微信开发者工具 / 真机）**（静态核对见 `.superpowers/sdd/task-7-report.md`；交互待人工）
+- [ ] **Step 2: 手测清单（微信开发者工具 / 真机）**
 
-| # | 步骤 | 期望 |
+下列「静态」为代码与 `pages.json` 核对（Cloud Agent VM 已完成）；「交互」为菜单、卡片预览与落地页，需人工在微信侧验证。
+
+| # | 步骤 | 期望 | 静态核对 | 交互手测 |
+| --- | --- | --- | --- | --- |
+| 1 | 首页右上角 → 转发 | 标题「发现活动」，封面品牌 logo，打开进首页 | PASS — `home/index.vue` `onShareAppMessage` | DEFERRED — 需微信手测 |
+| 2 | 首页右上角 → 朋友圈 | 标题「发现活动」，封面 logo | PASS — `onShareTimeline` + `BRAND_SHARE_IMAGE_URL` | DEFERRED |
+| 3 | 社区列表卡片「分享」 | 打开对应动态详情；无图时封面为 logo | PASS — 卡片 `open-type="share"` + `getPostShareMessage` 无图回落 logo | DEFERRED |
+| 4 | 社区列表右上角转发 / 朋友圈 | 标题「社区」，进社区列表 | PASS — fallback `/pages/community/index`；`pages.json` 双开关 | DEFERRED |
+| 5 | 我的动态：同上 | 菜单/朋友圈进社区列表（非 mine path） | PASS — `mine.vue` 与列表页一致，fallback 非 mine path | DEFERRED |
+| 6 | 动态详情 → 朋友圈 | query 含正确 id；无图用 logo | PASS — `detail.vue` `onShareTimeline` 含 `id` query 与 logo 回落 | DEFERRED |
+| 7 | 组织者已上架详情 → 转发 | 打开公开活动详情；有封面用活动图 | PASS — `getActivityShareMessage` → `/pages/activity/detail?id=...` | DEFERRED |
+| 8 | 组织者草稿/下架详情 | 右上角无转发/朋友圈 | PASS — `syncMpShareMenuForActivity` 非 published 时 `hideShareMenu` | DEFERRED — 需目视菜单 |
+| 9 | 组织者发布成功后 | 分享菜单出现 | PASS — `onPublish` 后调用 `syncMpShareMenuForActivity` | DEFERRED |
+| 10 | 公开活动详情 | 好友 + 朋友圈仍可用（回归） | PASS — `activity/detail.vue` 未改；`pages.json` 双开关仍在 | DEFERRED |
+
+**pages.json 五页开关（静态 PASS）**
+
+| Path | `enableShareAppMessage` | `enableShareTimeline` |
 | --- | --- | --- |
-| 1 | 首页右上角 → 转发 | 标题「发现活动」，封面品牌 logo，打开进首页 |
-| 2 | 首页右上角 → 朋友圈 | 标题「发现活动」，封面 logo |
-| 3 | 社区列表卡片「分享」 | 打开对应动态详情；无图时封面为 logo |
-| 4 | 社区列表右上角转发 / 朋友圈 | 标题「社区」，进社区列表 |
-| 5 | 我的动态：同上 | 菜单/朋友圈进社区列表（非 mine path） |
-| 6 | 动态详情 → 朋友圈 | query 含正确 id；无图用 logo |
-| 7 | 组织者已上架详情 → 转发 | 打开公开活动详情；有封面用活动图 |
-| 8 | 组织者草稿/下架详情 | 右上角无转发/朋友圈 |
-| 9 | 组织者发布成功后 | 分享菜单出现 |
-| 10 | 公开活动详情 | 好友 + 朋友圈仍可用（回归） |
+| `pages/home/index` | true | true |
+| `pages/community/index` | true | true |
+| `pages/community/mine` | true | true |
+| `pages/community/detail` | true | true |
+| `pages/organizer/detail` | true | true |
+
+回归项 `pages/activity/detail` 亦为 true（本分支未改该页 vue）。
 
 - [ ] **Step 3: 更新规格状态并提交**
 
