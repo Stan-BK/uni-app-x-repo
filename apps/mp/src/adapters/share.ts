@@ -20,18 +20,23 @@ export function canShareActivity(activity: ActivityShareSource | null | undefine
   return activity?.lifecycle === "published";
 }
 
-/** 按活动是否可分享同步微信右上角转发/朋友圈菜单（仅 MP-WEIXIN）。 */
+/**
+ * 按活动是否可分享同步微信右上角「转发」菜单（仅 MP-WEIXIN）。
+ * 仅管理 shareAppMessage：朋友圈无法自定义 path，组织者详情发朋友圈会落到组织者页，
+ * 与「必须打开公开活动详情」冲突，故不在此开启 shareTimeline。
+ */
 export function syncMpShareMenuForActivity(
   activity: ActivityShareSource | null | undefined,
 ): void {
   // #ifdef MP-WEIXIN
-  const menus = ["shareAppMessage", "shareTimeline"];
+  const friendMenus = ["shareAppMessage"] as UniNamespace.ShowShareMenuOptionsMenu[];
+  const timelineMenus = ["shareTimeline"] as UniNamespace.ShowShareMenuOptionsMenu[];
+  // 始终隐藏朋友圈，避免从组织者页发出不可达的公开落地链
+  uni.hideShareMenu({ menus: timelineMenus });
   if (canShareActivity(activity)) {
-    uni.showShareMenu({
-      menus: menus as UniNamespace.ShowShareMenuOptionsMenu[],
-    });
+    uni.showShareMenu({ menus: friendMenus });
   } else {
-    uni.hideShareMenu({ menus } as UniNamespace.HideShareMenuOptions);
+    uni.hideShareMenu({ menus: friendMenus });
   }
   // #endif
 }

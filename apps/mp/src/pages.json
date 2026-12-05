@@ -129,8 +129,7 @@
       "path": "pages/organizer/detail",
       "style": {
         "navigationBarTitleText": "活动详情",
-        "enableShareAppMessage": true,
-        "enableShareTimeline": true
+        "enableShareAppMessage": true
       }
     },
     {

@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Use checkbox syntax (`- [ ]` / `- [x]`) on steps to track completion.
 
-**Goal:** 为首页、社区列表、我的动态、动态详情补齐右上角转发/朋友圈；为组织者活动详情在 `published` 时提供与公开活动详情一致的分享，非 `published` 隐藏菜单且不允许分享。
+**Goal:** 为首页、社区列表、我的动态、动态详情补齐右上角转发/朋友圈；为组织者活动详情在 `published` 时提供转发给好友（落地公开活动详情），非 `published` 隐藏菜单；组织者页不开朋友圈。
 
-**Architecture:** 在 `adapters/share.ts` 增加品牌 logo 常量、动态无图回落，以及按活动是否可分享同步微信菜单的辅助函数；各页在 `pages.json` 开启开关并注册 `onShareAppMessage` / `onShareTimeline`。组织者详情用原始 `activity.lifecycle` 配合 `canShareActivity`（不要用 `effectiveLifecycle`，以免已结束但仍为 published 的活动误藏菜单）。
+**Architecture:** 在 `adapters/share.ts` 增加品牌 logo 常量、动态无图回落，以及按活动是否可分享同步微信「转发」菜单的辅助函数；各页按需开启开关并注册回调。组织者详情用原始 `activity.lifecycle` 配合 `canShareActivity`（不要用 `effectiveLifecycle`）；因朋友圈无法改 path，组织者页仅 `shareAppMessage`。
 
 **Tech Stack:** uni-app Vue3 + TypeScript（`vue-tsc`）、微信小程序分享菜单 API、现有 `@/adapters/share`。
 
@@ -535,9 +535,9 @@ Expected: 退出码 0（或不新增相对 Task 0 的错误）。
 | 4 | 社区列表右上角转发 / 朋友圈 | 标题「社区」，进社区列表 | PASS — fallback `/pages/community/index`；`pages.json` 双开关 | DEFERRED |
 | 5 | 我的动态：同上 | 菜单/朋友圈进社区列表（非 mine path） | PASS — `mine.vue` 与列表页一致，fallback 非 mine path | DEFERRED |
 | 6 | 动态详情 → 朋友圈 | query 含正确 id；无图用 logo | PASS — `detail.vue` `onShareTimeline` 含 `id` query 与 logo 回落 | DEFERRED |
-| 7 | 组织者已上架详情 → 转发 | 打开公开活动详情；有封面用活动图 | PASS — `getActivityShareMessage` → `/pages/activity/detail?id=...` | DEFERRED |
-| 8 | 组织者草稿/下架详情 | 右上角无转发/朋友圈 | PASS — `syncMpShareMenuForActivity` 非 published 时 `hideShareMenu` | DEFERRED — 需目视菜单 |
-| 9 | 组织者发布成功后 | 分享菜单出现 | PASS — `onPublish` 后调用 `syncMpShareMenuForActivity` | DEFERRED |
+| 7 | 组织者已上架详情 → 转发 | 打开**公开**活动详情；有封面用活动图；**无朋友圈入口** | PASS — `getActivityShareMessage`；`pages.json` 无 timeline；sync 隐藏 timeline | DEFERRED |
+| 8 | 组织者草稿/下架详情 | 右上角无转发 | PASS — `syncMpShareMenuForActivity` 非 published 时 hide | DEFERRED — 需目视菜单 |
+| 9 | 组织者发布成功后 | 仅出现转发（无朋友圈） | PASS — `onPublish` 后 `syncMpShareMenuForActivity` | DEFERRED |
 | 10 | 公开活动详情 | 好友 + 朋友圈仍可用（回归） | PASS — `activity/detail.vue` 未改；`pages.json` 双开关仍在 | DEFERRED |
 
 **pages.json 五页开关（静态 PASS）**
@@ -579,10 +579,10 @@ git push -u origin cursor/mp-home-community-share-758c
 | 首页好友 + 朋友圈 | T3 |
 | 社区列表 / 我的动态好友兜底 + 朋友圈 | T4 |
 | 动态详情朋友圈 + 无帖兜底 logo | T5 |
-| 组织者 published 可分享 / 非 published 隐藏 | T6 |
+| 组织者 published 仅好友转发（落地公开详情）/ 非 published 隐藏 / 不开朋友圈 | T6 + 后续修订 |
 | 公开活动详情不改 | T6 不碰该文件；T7 回归 |
 | 不做「我的」Tab / 页内按钮 / 新 ADR | 全计划未包含 |
 
 ## 已知平台限制（写入实现认知）
 
-微信朋友圈分享不能自定义与当前页不同的 path。组织者详情发朋友圈会落到 `pages/organizer/detail`；转发给好友则使用公开详情 path。规格要求「对齐公开详情」在好友链完整满足；朋友圈受平台限制，见 Task 6 Step 3。
+微信朋友圈分享不能自定义与当前页不同的 path。产品要求组织者分享必须落到公开活动详情，因此组织者详情**仅开启转发给好友**（`getActivityShareMessage` → `/pages/activity/detail?id=...`），**关闭朋友圈**；发朋友圈请使用公开活动详情页。

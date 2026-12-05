@@ -168,7 +168,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { onLoad, onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
+import { onLoad, onShareAppMessage, onShow } from "@dcloudio/uni-app";
 import {
   BRAND_SHARE_IMAGE_URL,
   canShareActivity,
@@ -413,20 +413,8 @@ onShareAppMessage(() => {
       imageUrl: BRAND_SHARE_IMAGE_URL,
     };
   }
+  // 好友转发必须落到公开活动详情，禁止组织者详情 path
   return getActivityShareMessage(a!);
-});
-
-onShareTimeline(() => {
-  const a = activity.value;
-  if (!canShareActivity(a)) {
-    return { title: "活动", imageUrl: BRAND_SHARE_IMAGE_URL };
-  }
-  const msg = getActivityShareMessage(a!);
-  return {
-    title: msg.title,
-    query: `id=${encodeURIComponent(a!.id)}`,
-    imageUrl: msg.imageUrl,
-  };
 });
 
 onLoad((query) => {
